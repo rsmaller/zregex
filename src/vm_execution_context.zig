@@ -8,9 +8,9 @@ const repetition_types = @import("repetition_types.zig");
 const type_reflection = @import("type_reflection.zig");
 const zregex_build_options = @import("zregex_build_options");
 const generic_data_structure_types = @import("generic_data_structure_types.zig");
-const Stack = generic_data_structure_types.Stack;
 
 // VM stack re-namespacing for brevity.
+const Stack = generic_data_structure_types.Stack;
 const MainStack = vm_execution_types.MainStack;
 const RepeatStackFrame = vm_execution_types.RepeatStackFrame;
 const GroupStartStackFrame = vm_execution_types.GroupStartStackFrame;
