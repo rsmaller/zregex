@@ -7,6 +7,8 @@ const instruction_types = @import("instruction_types.zig");
 const repetition_types = @import("repetition_types.zig");
 const type_reflection = @import("type_reflection.zig");
 const zregex_build_options = @import("zregex_build_options");
+const generic_data_structure_types = @import("generic_data_structure_types.zig");
+const Stack = generic_data_structure_types.Stack;
 
 // VM stack re-namespacing for brevity.
 const MainStack = vm_execution_types.MainStack;
@@ -25,12 +27,12 @@ repetition_consumed_input: bool, // Used to stop infinite looping of repetition.
 str_ptr: usize,
 current_group_ptr: ?usize, // the index that points to the current group frame.
 current_rep_ptr: ?usize,
-groups: []vm_execution_types.Stack(IntermediateMatchGroup),
+groups: []Stack(IntermediateMatchGroup),
 string: []const u8,
 
 
 // PUBLIC MEMBER FUNCTIONS
-pub fn init(allocator: anytype, string: []const u8, groups: []vm_execution_types.Stack(IntermediateMatchGroup), start_ptr: usize) !@This() {
+pub fn init(allocator: anytype, string: []const u8, groups: []Stack(IntermediateMatchGroup), start_ptr: usize) !@This() {
     return .{
         .stack = try MainStack.init(allocator),
         .ip = 0,
@@ -45,9 +47,9 @@ pub fn init(allocator: anytype, string: []const u8, groups: []vm_execution_types
 }
 
 pub fn deinit(self: *@This(), allocator: anytype) void {
-    self.stack.deinit(allocator);
+    self.stack.deinit();
     for (self.groups) |*stack| {
-        stack.deinit(allocator);
+        stack.deinit();
     }
     allocator.free(self.groups);
 }
@@ -84,25 +86,25 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
             },
             .split => |split_instr| {
                 const current_count = try self.currentCount() orelse 0;
-                try self.stack.push(allocator, .{ .choice_point = .{ .backtrack_ip = split_instr.right, .backtrack_str_ptr = self.str_ptr, .stack_depth = self.stack.len(), .previous_count = current_count, .previous_rep_ptr = self.current_rep_ptr } });
+                try self.stack.push(.{ .choice_point = .{ .backtrack_ip = split_instr.right, .backtrack_str_ptr = self.str_ptr, .stack_depth = self.stack.len(), .previous_count = current_count, .previous_rep_ptr = self.current_rep_ptr } });
                 self.jmp(split_instr.left);
             },
             .repeat_start => |rep| {
                 const current_count = try self.currentCount() orelse 0;
-                try self.stack.push(allocator, .{ .repeat = .{ .min = rep.min, .mode = rep.mode, .max = rep.max, .previous_rep_ptr = self.current_rep_ptr, .previous_str_ptr =  self.str_ptr, .current_count = 0, .escape_jmp_index = rep.escape_jmp_index } });
+                try self.stack.push(.{ .repeat = .{ .min = rep.min, .mode = rep.mode, .max = rep.max, .previous_rep_ptr = self.current_rep_ptr, .previous_str_ptr =  self.str_ptr, .current_count = 0, .escape_jmp_index = rep.escape_jmp_index } });
                 self.current_rep_ptr = self.stack.elementCount() - 1;
                 if (rep.min == 0 and rep.mode != .possessive) { // allow a backtrack before doing any repetition iterations.
                     if (rep.mode == .lazy) {
-                        try self.stack.push(allocator, .{ .choice_point = .{ .backtrack_ip = self.ip+1, .backtrack_str_ptr = self.str_ptr, .stack_depth = self.stack.len(), .previous_count = current_count, .previous_rep_ptr = self.current_rep_ptr } });
+                        try self.stack.push(.{ .choice_point = .{ .backtrack_ip = self.ip+1, .backtrack_str_ptr = self.str_ptr, .stack_depth = self.stack.len(), .previous_count = current_count, .previous_rep_ptr = self.current_rep_ptr } });
                         self.current_rep_ptr = (try self.currentRepFrameReference()).?.previous_rep_ptr;
                         self.jmp(rep.escape_jmp_index); // Get out early.
                     } else {
-                        try self.stack.push(allocator, .{ .choice_point = .{ .backtrack_ip = rep.escape_jmp_index, .backtrack_str_ptr = self.str_ptr, .stack_depth = self.stack.len(), .previous_count = current_count, .previous_rep_ptr = self.current_rep_ptr } });
+                        try self.stack.push(.{ .choice_point = .{ .backtrack_ip = rep.escape_jmp_index, .backtrack_str_ptr = self.str_ptr, .stack_depth = self.stack.len(), .previous_count = current_count, .previous_rep_ptr = self.current_rep_ptr } });
                     }
                 } // repeat_end points to the instruction after the repeat_start, which is the instruction in the context here.
             },
             .repeat_end => |end| {
-                try self.repeatNextIteration(allocator, end);
+                try self.repeatNextIteration(end);
             },
             .jmp => |jmp_instr| {
                 self.jmp(jmp_instr);
@@ -114,7 +116,7 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                         try self.incrementStrPtr(1);
                     }
                 } else {
-                    if (!try self.backtrack(allocator, .{ .allow_across_lookthroughs = true })) {
+                    if (!try self.backtrack(.{ .allow_across_lookthroughs = true })) {
                         return null;
                     }
                 }
@@ -128,9 +130,9 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                 return IntermediateMatch{ .groups = group_items };
             },
             .capture_start => |cap| {
-                try self.stack.push(allocator, .{ .group_start = .{ .current_group = cap, .previous_group_ptr = self.current_group_ptr } });
+                try self.stack.push(.{ .group_start = .{ .current_group = cap, .previous_group_ptr = self.current_group_ptr } });
                 self.current_group_ptr = self.stack.elementCount() - 1; // Top of the stack just pushed to is the group_ptr.
-                try (try self.currentGroupReference()).*.push(allocator, .{ .start = self.str_ptr, .end = null }); // End remainds null until match is complete; may be re-set to null during backtrack or completely popped depending on state of VM.
+                try (try self.currentGroupReference()).*.push(.{ .start = self.str_ptr, .end = null }); // End remainds null until match is complete; may be re-set to null during backtrack or completely popped depending on state of VM.
             },
             .capture_end => |id| {
                 if (self.str_ptr > string.len) {
@@ -141,56 +143,56 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                 const old_group_ptr = self.current_group_ptr;
                 self.current_group_ptr = group_frame.previous_group_ptr;
                 if (id != 0) { // Push a backtrack-within frame if not ending the global group.
-                    try self.stack.push(allocator, .{ .group_end = .{ .ending_group = try self.currentGroupId(), .previous_group_ptr = old_group_ptr } });
+                    try self.stack.push(.{ .group_end = .{ .ending_group = try self.currentGroupId(), .previous_group_ptr = old_group_ptr } });
                 }
             },
             .atomic_start => {
-                try self.stack.push(allocator, .atomic);
+                try self.stack.push(.atomic);
             },
             .atomic_end => {
-                _ = try self.restoreState(allocator, self.str_ptr, self.ip, StackFrame.atomic); 
+                _ = try self.restoreState(self.str_ptr, self.ip, StackFrame.atomic); 
             },
             .lookahead_start => {
-                try self.stack.push(allocator, .{ .lookahead = .{ .saved_str_ptr = self.str_ptr, .negative = false, .jmp_index = null } });
+                try self.stack.push(.{ .lookahead = .{ .saved_str_ptr = self.str_ptr, .negative = false, .jmp_index = null } });
             },
             .lookahead_end => {
-                const lookahead_frame = try self.restoreState(allocator, null, self.ip, StackFrame.lookahead);
+                const lookahead_frame = try self.restoreState(null, self.ip, StackFrame.lookahead);
                 self.str_ptr = lookahead_frame.lookahead.saved_str_ptr;
             },
             .lookbehind_start => |len| {
-                try self.stack.push(allocator, .{ .lookahead = .{ .saved_str_ptr = self.str_ptr, .negative = false, .jmp_index = null } });
+                try self.stack.push(.{ .lookahead = .{ .saved_str_ptr = self.str_ptr, .negative = false, .jmp_index = null } });
                 if (self.str_ptr >= len) {
                     try self.setStrPtr(self.str_ptr - len);
                 } else {
-                    if (!try self.backtrack(allocator, .{ .allow_across_lookthroughs = true })) {
+                    if (!try self.backtrack(.{ .allow_across_lookthroughs = true })) {
                         return null;
                     }
                 }
             },
             .lookbehind_end => {
-                const lookbehind_frame = try self.restoreState(allocator, null, self.ip, StackFrame.lookahead);
+                const lookbehind_frame = try self.restoreState(null, self.ip, StackFrame.lookahead);
                 self.str_ptr = lookbehind_frame.lookahead.saved_str_ptr;
             },
             .neg_lookahead_start => |jmp_index| {
-                try self.stack.push(allocator, .{ .lookahead = .{ .saved_str_ptr = self.str_ptr, .negative = true, .jmp_index = jmp_index } });
+                try self.stack.push(.{ .lookahead = .{ .saved_str_ptr = self.str_ptr, .negative = true, .jmp_index = jmp_index } });
             },
             .neg_lookahead_end => { // if this is reached that means the inside matched, which means the assertion failed, so backtrack.
-                if (!try self.backtrack(allocator, .{ .allow_across_lookthroughs = false })) {
+                if (!try self.backtrack(.{ .allow_across_lookthroughs = false })) {
                     return null;
                 }
             },
             .neg_lookbehind_start => |neg_lookbehind| {
-                try self.stack.push(allocator, .{ .lookahead = .{ .saved_str_ptr = self.str_ptr, .negative = true, .jmp_index = neg_lookbehind.jmp_index } });
+                try self.stack.push(.{ .lookahead = .{ .saved_str_ptr = self.str_ptr, .negative = true, .jmp_index = neg_lookbehind.jmp_index } });
                 if (self.str_ptr >= neg_lookbehind.len) {
                     try self.setStrPtr(self.str_ptr - neg_lookbehind.len);
                 } else {
-                    if (!try self.backtrack(allocator, .{ .allow_across_lookthroughs = true })) {
+                    if (!try self.backtrack(.{ .allow_across_lookthroughs = true })) {
                         return null;
                     }
                 }
             },
             .neg_lookbehind_end => {
-                if (!try self.backtrack(allocator, .{ .allow_across_lookthroughs = false })) {
+                if (!try self.backtrack(.{ .allow_across_lookthroughs = false })) {
                     return null;
                 }
             },
@@ -198,7 +200,7 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                 if (classMatch(class, string, self.str_ptr)) {
                     try self.incrementStrPtr(1);
                 } else {
-                    if (!try self.backtrack(allocator, .{ .allow_across_lookthroughs = true })) {
+                    if (!try self.backtrack(.{ .allow_across_lookthroughs = true })) {
                         return null;
                     }
                 }
@@ -207,7 +209,7 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                 const group_compare_slice = (try self.groupIndex(id)).peek() catch |err| {
                     switch(err) {
                         core_types.MatchError.EmptyStack => { // If there are no groups on that group stack, they are being referenced before ever being pushed to, so backtrack.
-                            if (!try self.backtrack(allocator, .{ .allow_across_lookthroughs = true })) {
+                            if (!try self.backtrack(.{ .allow_across_lookthroughs = true })) {
                                 return null;
                             }
                             continue;
@@ -223,12 +225,12 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                     if (std.mem.eql(u8, string[group_compare_slice.start..end], string[self.str_ptr..])) {
                         try self.incrementStrPtr(len);
                     } else {
-                        if (!try self.backtrack(allocator, .{ .allow_across_lookthroughs = true })) {
+                        if (!try self.backtrack(.{ .allow_across_lookthroughs = true })) {
                             return null;
                         }
                     }
                 } else {
-                    if (!try self.backtrack(allocator, .{ .allow_across_lookthroughs = true })) {
+                    if (!try self.backtrack(.{ .allow_across_lookthroughs = true })) {
                         return null;
                     }
                 }
@@ -286,16 +288,16 @@ fn currentGroupId(self: *@This()) !usize { // Uses the frame of the current grou
     return (try self.currentGroupFrame()).current_group;
 }
 
-fn currentGroupReference(self: *@This()) !*vm_execution_types.Stack(IntermediateMatchGroup) {
+fn currentGroupReference(self: *@This()) !*Stack(IntermediateMatchGroup) {
     return &self.groups[(try self.currentGroupId())];
 }
 
-fn groupIndex(self: *@This(), id: usize) !vm_execution_types.Stack(IntermediateMatchGroup) {
+fn groupIndex(self: *@This(), id: usize) !Stack(IntermediateMatchGroup) {
     return self.groups[id];
 }
 
 // Sets the VM to the next repetition iteration and returns true if the given repetition has incremented the str pointer successfully.
-fn repeatNextIteration(self: *@This(), allocator: anytype, jump_index: usize) !void {
+fn repeatNextIteration(self: *@This(), jump_index: usize) !void {
     var current_frame_ref: *RepeatStackFrame = undefined;
     if (try self.currentRepFrameReference()) |frame_ref| { // Iterating means the repetition frame should never be null.
         current_frame_ref = frame_ref;
@@ -320,12 +322,12 @@ fn repeatNextIteration(self: *@This(), allocator: anytype, jump_index: usize) !v
     } else {
         switch (mode) {
             .greedy => {
-                try self.stack.push(allocator, .{ .choice_point = .{ .backtrack_ip = self.ip + 1, .backtrack_str_ptr = self.str_ptr, .stack_depth = self.stack.len(), .previous_count = current_count, .previous_rep_ptr = self.current_rep_ptr } });
+                try self.stack.push(.{ .choice_point = .{ .backtrack_ip = self.ip + 1, .backtrack_str_ptr = self.str_ptr, .stack_depth = self.stack.len(), .previous_count = current_count, .previous_rep_ptr = self.current_rep_ptr } });
                 self.jmp(jump_index);
             },
             .lazy => {
                 // Repetition pointer should not be changed here; it is implicitly set in later repetition starts if needed.
-                try self.stack.push(allocator, .{ .choice_point = .{ .backtrack_ip = jump_index, .backtrack_str_ptr = self.str_ptr, .stack_depth = self.stack.len(), .previous_count = current_count, .previous_rep_ptr = self.current_rep_ptr } });
+                try self.stack.push(.{ .choice_point = .{ .backtrack_ip = jump_index, .backtrack_str_ptr = self.str_ptr, .stack_depth = self.stack.len(), .previous_count = current_count, .previous_rep_ptr = self.current_rep_ptr } });
                 self.jmp(self.ip + 1);
             },
             .possessive => {
@@ -337,14 +339,14 @@ fn repeatNextIteration(self: *@This(), allocator: anytype, jump_index: usize) !v
 
 /// Wipes frames for completed non-backtrackable constructs (i.e. lookaheads, lookbehinds, and atomics) and restores the VM state with an expected 
 /// input position and instruction pointer.
-fn restoreState(self: *@This(), allocator: anytype, str_ptr: ?usize, ip: ?usize, recover_frame_tag: type_reflection.Tag(vm_execution_types.StackFrame)) !StackFrame {
+fn restoreState(self: *@This(), allocator: anytype, str_ptr: ?usize, ip: ?usize, recover_frame_tag: @typeInfo(vm_execution_types.StackFrame).@"union".tag_type.?) !StackFrame {
     while (self.stack.hasItem()) {
         if (std.meta.activeTag(try self.stack.peek()) == recover_frame_tag) {
             if (str_ptr) |ptr| self.str_ptr = ptr;
             if (ip) |ptr| self.ip = ptr;
-            return try self.stack.pop(allocator);
+            return try self.stack.pop();
         }
-        const current_item = try self.stack.pop(allocator);
+        const current_item = try self.stack.pop();
         switch (current_item) {
             .group_start => {},
             .group_end => {},
@@ -359,13 +361,13 @@ fn restoreState(self: *@This(), allocator: anytype, str_ptr: ?usize, ip: ?usize,
     return core_types.MatchError.BadStackFrameType;
 }
 
-fn backtrack(self: *@This(), allocator: anytype, options: BacktrackOptions) !bool { // Returns false when there is no fallback.
+fn backtrack(self: *@This(), options: BacktrackOptions) !bool { // Returns false when there is no fallback.
     while (self.stack.hasItem()) {
-        const current_item = try self.stack.pop(allocator);
+        const current_item = try self.stack.pop();
         switch (current_item) {
             .group_start => |grp| { 
                 if (grp.previous_group_ptr) |_| {
-                    try self.groups[grp.current_group].trimTop(allocator); // Most recent group is not valid; give it back.
+                    try self.groups[grp.current_group].trimTop(); // Most recent group is not valid; give it back.
                     self.current_group_ptr = grp.previous_group_ptr;
                 } else { // This branch can be reached when no choice points are pushed and a backtrack occurs.
                     return false; // If resetting group ptr to null, match 0 failed so the whole match failed. This is true even in a forced lookahead, though that should never happen.

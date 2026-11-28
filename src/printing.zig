@@ -9,7 +9,7 @@ fn debugPrint(comptime fmt: []const u8, args: anytype) !void {
 }
 
 fn debugFlush() !void {
-
+    // Just here to allow flush() to be called without an error!
 }
 
 // A fake IO handle that has print() and flush() to debug print.
@@ -229,6 +229,18 @@ fn printASTRecursive(out_interface: anytype, ast: *ast_types.ASTNode, options: c
         }
     }
     switch (ast.*) {
+        .subroutine => |subrout| {
+            try out_interface.print("SUBROUTINE(", .{});
+            switch (subrout.data) {
+                .name => |name| {
+                    try out_interface.print("name = {s}, ", .{ name });
+                },
+                .id => |id| {
+                    try out_interface.print("id = {}, ", .{ id });
+                },
+            }
+            try out_interface.print("recursive = {})\n", .{ subrout.recursive });
+        },
         .atom => |leaf| {
             try printAtom(out_interface, leaf);
         },

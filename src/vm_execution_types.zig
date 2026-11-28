@@ -2,6 +2,8 @@
 const std = @import("std");
 const core_types = @import("core_types.zig");
 const repetition_types = @import("repetition_types.zig");
+const generic_data_structure_types = @import("generic_data_structure_types.zig");
+const Stack = generic_data_structure_types.Stack;
 
 pub const VMExecutionContext = @import("vm_execution_context.zig"); // Execution context file exposed as a type.
 
@@ -60,74 +62,5 @@ pub const StackFrame = union(enum) {
     atomic: void, // doesn't have to do anything for now.
 };
 
-pub fn Stack(T: type) type {
-    return struct {
-        data: []T,
-        size: usize,
-        pub fn init(allocator: anytype) !Stack(T) {
-            return .{
-                .data = try allocator.alloc(T, 4),
-                .size = 0,
-            };
-        }
-        pub fn len(self: *const @This()) usize { // Returns the length of memory the stack contains.
-            return self.data.len;
-        }
-        pub fn elementCount(self: *const @This()) usize { // Returns how many elements are in the stack currently.
-            return self.size;
-        }
-        pub fn deinit(self: *@This(), allocator: anytype) void {
-            allocator.free(self.data);
-        }
-        pub fn push(self: *@This(), allocator: anytype, item: T) !void {
-            if (self.size >= self.data.len / 2) { // Dynamic doubling of array.
-                self.data = try allocator.realloc(self.data, self.data.len * 2);
-            }
-            self.data[self.size] = item;
-            self.size += 1;
-        }
-        pub fn pop(self: *@This(), allocator: anytype) !T {
-            if (self.size == 0) {
-                return core_types.MatchError.EmptyStack;
-            }
-            self.size -= 1;
-            const ret: T = self.data[self.size];
-            if (self.size <= self.data.len / 4) { // Dynamic halving of array.
-                self.data = try allocator.realloc(self.data, self.data.len / 2);
-            }
-            return ret;
-        }
-        pub fn trimTop(self: *@This(), allocator: anytype) !void {
-            _ = try self.pop(allocator);
-        }
-        pub fn peek(self: *const @This()) !T {
-            if (self.size == 0) {
-                return core_types.MatchError.EmptyStack;
-            }
-            return try self.fetchAtIndex(self.size - 1);
-        }
-        pub fn peekPtr(self: *@This()) !*T {
-            if (self.size == 0) {
-                return core_types.MatchError.EmptyStack;
-            }
-            return try self.fetchPtrAtIndex(self.size - 1);
-        }
-        pub fn fetchPtrAtIndex(self: *@This(), index: usize) !*T {
-            if (index >= self.size) {
-                return core_types.MatchError.OutOfBoundsStack;
-            }
-            return &self.data[index];
-        }
-        pub fn fetchAtIndex(self: *const @This(), index: usize) !T {
-            if (index >= self.size) {
-                return core_types.MatchError.OutOfBoundsStack;
-            }
-            return self.data[index];
-        }
-        pub fn hasItem(self: *@This()) bool {
-            return self.size > 0;
-        }
-    };
-}
 
 pub const MainStack = Stack(StackFrame);

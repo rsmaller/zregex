@@ -46,7 +46,7 @@ fn parseExpr(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
         currentTerm = try parseTerm(allocator, scanner);
     }
     try result_list.append(allocator, currentTerm);
-    while (scanner.ptr() < len and scanner.scanHaveCharacter('|')) { // Parse through pipes as arguments.
+    while (scanner.ptr() < len and scanner.scanHasCharacter('|')) { // Parse through pipes as arguments.
         if (scanner.ptr() >= len or scanner.scanSeeCharacter(')')) { // Handle epsilon as the last alternation argument.
             try result_list.append(allocator, try ASTNode.create(allocator, .epsilon));
             break;
@@ -124,13 +124,13 @@ fn parseFactor(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
     // Parsing logic for character classes, literals, and postfix quantifiers. 
     // -------------------
     var escaped: bool = false;
-    if (scanner.scanHaveEscape()) {
+    if (scanner.scanHasEscape()) {
         if (scanner.ptr() >= len) {
             return core_types.ParsingError.EndOfString;
         }
         escaped = true;
     }
-    const metacharacter = isMetaCharacter(try scanner.scanReturnCurrentCharacter(), escaped);
+    const metacharacter = isMetaCharacter(try scanner.scanCharacter(), escaped);
     const char_to_set = try simplifiedEscapeCharacter(scanner, escaped);
     
     var atom: ?*ASTNode = null;
@@ -156,31 +156,38 @@ fn parseGroupExpr(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
     if (scanner.ptr() >= len) return core_types.ParsingError.EndOfString;
     const result: *ASTNode = try ASTNode.create(allocator, .failed_parse);
     errdefer result.deinit(allocator);
-    if (scanner.scanSeeCharacter('?')) {
-        if (scanner.scanHaveString("?<=")) {
+    if (scanner.scanHasCharacter('?')) {
+        if (scanner.scanHasString("<=")) {
             const expr = try parseExpr(allocator, scanner); // Changed to initialize in local variable to prevent defer free segfault at 0x0. Possible compiler bug?
             result.* = .{ .group = .{ .expr = expr, .name = null, .id = 0, .negated = false, .type = .{ .non_capturing = .{ .lookbehind = 0 } } } };
-        } else if (scanner.scanHaveString("?<!")) {
+        } else if (scanner.scanHasString("<!")) {
             const expr = try parseExpr(allocator, scanner);
             result.* = .{ .group = .{ .expr = expr, .name = null, .id = 0, .negated = true, .type = .{ .non_capturing = .{ .lookbehind = 0 } } } };
-        } else if (scanner.scanHaveString("?<")) {
+        } else if (scanner.scanHasCharacter('<')) {
             try scanner.scanUnrollCharacter(); // Give back < for name scanner function.
-            const name = try allocator.dupe(u8, try scanner.scanGroupName());
+            const name = try allocator.dupe(u8, try scanner.scanBracketDelimitedGroupName());
             errdefer allocator.free(name);
             const expr = try parseExpr(allocator, scanner);
             result.* = .{ .group = .{ .expr = expr, .name = name, .id = 0, .type = .{ .capturing = .generic }, .negated = false } };
-        } else if (scanner.scanHaveString("?=")) {
+        } else if (scanner.scanHasCharacter('=')) {
             const expr = try parseExpr(allocator, scanner);
             result.* = .{ .group = .{ .expr = expr, .name = null, .id = 0, .type = .{ .non_capturing = .lookahead }, .negated = false } };
-        } else if (scanner.scanHaveString("?!")) {
+        } else if (scanner.scanHasCharacter('!')) {
             const expr = try parseExpr(allocator, scanner);
             result.* = .{ .group = .{ .expr = expr, .name = null, .id = 0, .type = .{ .non_capturing = .lookahead }, .negated = true } };
-        } else if (scanner.scanHaveString("?:")) {
+        } else if (scanner.scanHasCharacter(':')) {
             const expr = try parseExpr(allocator, scanner);
             result.* = .{ .group = .{ .expr = expr, .name = null, .id = 0, .type = .{ .non_capturing = .generic }, .negated = false } };
-        } else if (scanner.scanHaveString("?>")) {
+        } else if (scanner.scanHasCharacter('>')) {
             const expr = try parseExpr(allocator, scanner);
             result.* = .{ .group = .{ .expr = expr, .name = null, .id = 0, .type = .{ .non_capturing = .atomic }, .negated = false } };
+        } else if (scanner.scanSeeNumeric()) {
+            const group_id: usize = try scanner.scanNumeric();
+            result.* = .{ .subroutine = .{ .data = .{ .id = group_id }, .recursive = false } }; // Set recursive in analysis later.
+        } else if (scanner.scanHasCharacter('&')) {
+            const name: []const u8 = try allocator.dupe(u8, try scanner.scanGroupName());
+            result.* = .{ .subroutine = .{ .data = . { .name = name }, .recursive = false } };
+
         } else { // ? found but no matching flag.
             return core_types.ParsingError.TokenNotFound;
         }
@@ -202,7 +209,7 @@ fn parseCharClass(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
         result_list.deinit(allocator);
     }
     var negated: bool = false;
-    if (scanner.scanHaveCharacter('^')) { // handle ^ negation edge case for first part char class.
+    if (scanner.scanHasCharacter('^')) { // handle ^ negation edge case for first part char class.
         negated = true;
         if (scanner.ptr() >= scanner.strlen()) {
             return core_types.ParsingError.EndOfString;
@@ -233,7 +240,7 @@ fn parseQuantifiers(atom: *ASTNode, allocator: anytype, scanner: *ScanContext) a
         return core_types.ParsingError.EndOfString;
     }
     var repetition_container: repetition_types.RepetitionRangeType = undefined;
-    switch (try scanner.scanReturnCurrentCharacter()) {
+    switch (try scanner.scanCharacter()) {
         '*' => {
             try scanner.scanConsumeCharacter('*');
             repetition_container = .{ .min = 0, .max = .unbounded };
@@ -267,7 +274,7 @@ fn parseQuantifiers(atom: *ASTNode, allocator: anytype, scanner: *ScanContext) a
                 if (scanner.ptr() >= scanner.strlen()) {
                     return core_types.ParsingError.EndOfString;
                 }
-                if (scanner.scanHaveCharacter('}')) { // If comma is encountered but no ending number is found, then max is the largest possible int.
+                if (scanner.scanHasCharacter('}')) { // If comma is encountered but no ending number is found, then max is the largest possible int.
                     count_max = .unbounded;
                 } else {
                     count_max = .{ .bounded = try scanner.scanNumeric() };
@@ -281,9 +288,9 @@ fn parseQuantifiers(atom: *ASTNode, allocator: anytype, scanner: *ScanContext) a
         },
     }
     var rep_type: repetition_types.RepeaterType = .greedy; // Greedy, possessive, and lazy awareness.
-    if (scanner.scanHaveCharacter('+')) {
+    if (scanner.scanHasCharacter('+')) {
         rep_type = .possessive;
-    } else if (scanner.scanHaveCharacter('?')) {
+    } else if (scanner.scanHasCharacter('?')) {
         rep_type = .lazy;
     }
     const atom_parent = try ASTNode.createWithData(allocator, .{ .repetition = .{ .child = atom, .reps = repetition_container, .rep_type = rep_type } }); // Construct repetition node and wrap atom in it.
@@ -337,7 +344,7 @@ fn parseAtom(allocator: anytype, scanner: *ScanContext, char_to_set: u8, metacha
                     // var z = scanner.str_ptr + 1; // Skip to <, start of name.
                     const prev_ptr = scanner.ptr();
                     try scanner.scanConsumeCharacter('k');
-                    const name = try scanner.scanGroupName();
+                    const name = try scanner.scanBracketDelimitedGroupName();
                     if (scanner.ptr() > prev_ptr) {
                         try scanner.scanUnrollCharacter(); // This method can scan backreferences, but it does not parse an entire unit.
                         // The parser expects a single consumable character after this function is called.
@@ -378,7 +385,7 @@ fn parseAtom(allocator: anytype, scanner: *ScanContext, char_to_set: u8, metacha
 
 /// Flattens character sequences which escape to a single character value into that character.
 fn simplifiedEscapeCharacter(scanner: *ScanContext, escaped: bool) !u8 {
-    var char_to_set: u8 = try scanner.scanReturnCurrentCharacter();
+    var char_to_set: u8 = try scanner.scanCharacter();
     if (escaped) {
         switch (char_to_set) {
             'n' => {

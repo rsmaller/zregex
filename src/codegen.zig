@@ -101,6 +101,9 @@ fn ToLiteralInstruction(leaf: ast_types.AtomNode) !instruction_types.LiteralInst
 
 fn emitRecursive(allocator: anytype, labels: *std.ArrayList(usize), instructions: *std.ArrayList(instruction_types.Instruction), fixups: *std.ArrayList(usize), ast: *ast_types.ASTNode, head_ptr: *const ast_types.AnalyzedAST, instruction_ptr: *usize, recursion_level: usize) !void {
     switch (ast.*) {
+        .subroutine => {
+            // Implement codegen in another commit.
+        },
         .atom => |leaf| {
             switch (leaf.atom) {
                 .backref_id => |id| { // Backreferences are handled as leaf nodes because of where they are handled in parsing; they do not correspond to a literal in bytecode.

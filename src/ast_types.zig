@@ -168,6 +168,30 @@ pub const ClassNode = struct { // Character class.
     }
 };
 
+pub const SubroutineNode = struct {
+    data: union(enum) {
+        name: []const u8,
+        id: usize,
+    },
+    recursive: bool, // Used during analysis; recursive subroutines can't have their match lengths functionally calculated.
+    pub fn equals(self: *const @This(), other: @This()) bool {
+        if (std.meta.activeTag(self.data) != std.meta.activeTag(other.data)) return false;
+        switch(self.data) {
+            .name => |name| {
+                if (!std.mem.eql(u8, name, other.data.name)) {
+                    return false;
+                }
+            },
+            .id => |id| {
+                if (id != other.data.id) {
+                    return false;
+                }
+            },
+        }
+        return self.recursive == other.recursive;
+    }
+};
+
 pub const ASTNode = union(enum) {
     atom: AtomNode,
     concatenation: ConcatenationNode,
@@ -175,6 +199,7 @@ pub const ASTNode = union(enum) {
     group: GroupNode,
     repetition: RepetitionNode,
     class: ClassNode,
+    subroutine: SubroutineNode,
     epsilon: void, // Generic empty node.
     failed_parse: void,
     /// Allows one to create simple void-valued tag nodes in-place.
@@ -199,6 +224,9 @@ pub const ASTNode = union(enum) {
         errdefer allocator.destroy(ret);
         ret.* = self.*; // Copy the entire node's data over and re-assign pointers after.
         switch (ret.*) {
+            .subroutine => {
+                // TODO: handle name duplication.
+            },
             .atom => |*atom| { // Right now, only have to duplicate backref name. If changed, make sure deep copy respects that!
                 switch (atom.atom) {
                     .backref_name => |name| {
@@ -245,6 +273,11 @@ pub const ASTNode = union(enum) {
             return false;
         }
         switch (self.*) {
+            .subroutine => {
+                if (!self.subroutine.equals(other.subroutine)) {
+                    return false;
+                }
+            },
             .atom => {
                 if (!self.atom.equals(other.atom)) {
                     return false;
@@ -326,6 +359,15 @@ pub const ASTNode = union(enum) {
             .epsilon => {
                 allocator.destroy(self);
             }, 
+            .subroutine => |subrout| {
+                switch (subrout.data) {
+                    .name => |name| {
+                        allocator.free(name);
+                    },
+                    .id => {},
+                }
+                allocator.destroy(self);
+            }
         }
     }
 };

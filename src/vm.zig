@@ -4,6 +4,8 @@ const vm_execution_types = @import("vm_execution_types.zig");
 const instruction_types = @import("instruction_types.zig");
 const ascii_assertion = @import("ascii_assertion.zig");
 const VMExecutionContext = vm_execution_types.VMExecutionContext;
+const generic_data_structure_types = @import("generic_data_structure_types.zig");
+const Stack = generic_data_structure_types.Stack;
 
 /// Assign groups as part of intermediate matches to a polished match object for the VM to return on a successful match.
 pub fn matchIndexCorrelate(allocator: anytype, pattern: *const core_types.Pattern, string: []const u8, match_item: vm_execution_types.IntermediateMatch) !core_types.Match {
@@ -42,7 +44,7 @@ pub fn matchIndexCorrelate(allocator: anytype, pattern: *const core_types.Patter
 /// Read the header of bytecode and do initial setup for the VM context.
 fn matchContextStart(allocator: anytype, string: []const u8, bytecode: []instruction_types.Instruction, i: *usize) !VMExecutionContext {
     i.* = 0;
-    var group_alloc: ?[]vm_execution_types.Stack(vm_execution_types.IntermediateMatchGroup) = null;
+    var group_alloc: ?[]Stack(vm_execution_types.IntermediateMatchGroup) = null;
     errdefer {
         if (group_alloc) |_| {
             allocator.free(group_alloc.?);
@@ -62,7 +64,7 @@ fn matchContextStart(allocator: anytype, string: []const u8, bytecode: []instruc
                 if (group_alloc) |_| {
                     return core_types.MatchError.DuplicateGroupAllocation;
                 } else {
-                    group_alloc = try allocator.alloc(vm_execution_types.Stack(vm_execution_types.IntermediateMatchGroup), alloc_instr.size);
+                    group_alloc = try allocator.alloc(Stack(vm_execution_types.IntermediateMatchGroup), alloc_instr.size);
                     for (0..group_alloc.?.len) |j| {
                         group_alloc.?[j] = try .init(allocator);
                     }
