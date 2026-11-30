@@ -153,8 +153,8 @@ pub fn printBytecode(out_interface: anytype, pattern: core_types.Pattern) void {
                     std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
                 };
             },
-            .subroutine => |jmp_ptr| {
-                out_interface.print("SUBROUTINE(jmp={d})\n", .{jmp_ptr}) catch |err| {
+            .subroutine => |subrout| {
+                out_interface.print("SUBROUTINE(jmp={d}, id={d})\n", .{subrout.jmp, subrout.id}) catch |err| {
                     std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
                 };
             }

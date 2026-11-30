@@ -110,6 +110,7 @@ pub const MatchError = error {
     InvalidStackFrameMemberAccess,
     MissingStartFrame,
     InvalidMatchIndexRange,
+    NullReturnAddress,
 };
 
 pub const DebugError = error {

@@ -15,18 +15,22 @@ const MainStack = vm_execution_types.MainStack;
 const RepeatStackFrame = vm_execution_types.RepeatStackFrame;
 const GroupStartStackFrame = vm_execution_types.GroupStartStackFrame;
 const GroupEndStackFrame = vm_execution_types.GroupEndStackFrame;
+const SubroutineStartStackFrame = vm_execution_types.SubroutineStartStackFrame;
+const SubroutineEndStackFrame = vm_execution_types.SubroutineEndStackFrame;
+const StackFrame = vm_execution_types.StackFrame;
 const IntermediateMatchGroup = vm_execution_types.IntermediateMatchGroup;
 const IntermediateMatch = vm_execution_types.IntermediateMatch;
-const StackFrame = vm_execution_types.StackFrame;
 
 // INTERNAL CONTEXT VALUES
 stack: MainStack,
 ip: usize,
+ret_addr: ?usize,
 jmp_queued: bool,
 repetition_consumed_input: bool, // Used to stop infinite looping of repetition.
 str_ptr: usize,
 current_group_ptr: ?usize, // the index that points to the current group frame.
 current_rep_ptr: ?usize,
+current_subroutine_ptr: ?usize,
 groups: []Stack(IntermediateMatchGroup),
 string: []const u8,
 
@@ -36,11 +40,13 @@ pub fn init(allocator: anytype, string: []const u8, groups: []Stack(Intermediate
     return .{
         .stack = try MainStack.init(allocator),
         .ip = 0,
+        .ret_addr = null,
         .jmp_queued = false,
         .repetition_consumed_input = true,
         .current_rep_ptr = null,
         .str_ptr = start_ptr,
         .current_group_ptr = null,
+        .current_subroutine_ptr = null,
         .groups = groups,
         .string = string,
     };
@@ -84,8 +90,11 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
             .allocate_groups, .header_start, .header_end => { // This should only be done once per higher-level call to the VM, at bytecode index 0.
                 return core_types.MatchError.BadHeaderScan;
             },
-            .subroutine => |jmp_ptr| {
-                _ = jmp_ptr;
+            .subroutine => |subrout| {
+                try self.stack.push(.{ .subroutine_start = .{ .previous_ret_addr = self.ret_addr, .previous_sub_ptr = self.current_subroutine_ptr, .id = subrout.id } });
+                self.current_subroutine_ptr = self.stack.elementCount() - 1;
+                self.ret_addr = self.ip + 1;
+                self.jmp(subrout.jmp);
                 // Jump to the represented group. 
             },
             .split => |split_instr| {
@@ -139,16 +148,22 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                 try (try self.currentGroupReference()).*.push(.{ .start = self.str_ptr, .end = null }); // End remainds null until match is complete; may be re-set to null during backtrack or completely popped depending on state of VM.
             },
             .capture_end => |id| {
-                if (self.str_ptr > string.len) {
-                    return core_types.MatchError.InvalidMatchIndexRange;
-                }
-                (try (try self.currentGroupReference()).peekPtr()).end = self.str_ptr;
-                const group_frame = try self.currentGroupFrame();
-                const old_group_ptr = self.current_group_ptr;
-                self.current_group_ptr = group_frame.previous_group_ptr;
-                if (id != 0) { // Push a backtrack-within frame if not ending the global group.
-                    try self.stack.push(.{ .group_end = .{ .ending_group = try self.currentGroupId(), .previous_group_ptr = old_group_ptr } });
-                }
+                if (self.current_subroutine_ptr != null and self.current_subroutine_ptr.? > self.current_group_ptr.? and 
+                    (try self.currentSubroutineFrame()).id == id) {
+                    try self.stack.push(.{ .subroutine_end = .{ .ending_ret_addr = self.ret_addr, .jumped_from_ip = self.ip } });
+                    try self.ret();
+                } else {
+                    if (self.str_ptr > string.len) {
+                        return core_types.MatchError.InvalidMatchIndexRange;
+                    }
+                    (try (try self.currentGroupReference()).peekPtr()).end = self.str_ptr;
+                    const group_frame = try self.currentGroupFrame();
+                    const old_group_ptr = self.current_group_ptr;
+                    self.current_group_ptr = group_frame.previous_group_ptr;
+                    if (id != 0) { // Push a backtrack-within frame if not ending the global group.
+                        try self.stack.push(.{ .group_end = .{ .ending_group = try self.currentGroupId(), .previous_group_ptr = old_group_ptr } });
+                    }
+                } 
             },
             .atomic_start => {
                 try self.stack.push(.atomic);
@@ -253,6 +268,17 @@ fn jmp(self: *@This(), jmp_point: usize) void {
     self.jmp_queued = true;
 }
 
+fn ret(self: *@This()) !void {
+    const current_sub_frame = try self.currentSubroutineFrame();
+    if (self.ret_addr) |ret_addr| {
+        self.jmp(ret_addr);
+        self.ret_addr = current_sub_frame.previous_ret_addr;
+        self.current_subroutine_ptr = current_sub_frame.previous_sub_ptr; 
+    } else {
+        return core_types.MatchError.NullReturnAddress;
+    }
+}
+
 fn currentRepFrameReference(self: *@This()) !?*RepeatStackFrame {
     if (self.current_rep_ptr) |rep_ptr| {
         switch ((try self.stack.fetchPtrAtIndex(rep_ptr)).*) {
@@ -281,6 +307,18 @@ fn currentGroupFrame(self: *@This()) !GroupStartStackFrame { // Returns the valu
     switch (frame) {
         .group_start => |grp| {
             return grp;
+        },
+        else => {
+            return core_types.MatchError.BadStackFrameType;
+        },
+    }
+}
+
+fn currentSubroutineFrame(self: *@This()) !SubroutineStartStackFrame {
+    const frame = try self.stack.fetchAtIndex(self.current_subroutine_ptr orelse return core_types.MatchError.InvalidStackFrameMemberAccess);
+    switch (frame) {
+        .subroutine_start => |subrout| {
+            return subrout;
         },
         else => {
             return core_types.MatchError.BadStackFrameType;
@@ -360,6 +398,8 @@ fn restoreState(self: *@This(), str_ptr: ?usize, ip: ?usize, recover_frame_tag: 
             .choice_point => {},
             .lookahead => {},
             .atomic => {},
+            .subroutine_start => {},
+            .subroutine_end => {},
         }
     }
     return core_types.MatchError.BadStackFrameType;
@@ -369,6 +409,13 @@ fn backtrack(self: *@This(), options: BacktrackOptions) !bool { // Returns false
     while (self.stack.hasItem()) {
         const current_item = try self.stack.pop();
         switch (current_item) {
+            .subroutine_start => |subrout| {
+                self.ret_addr = subrout.previous_ret_addr;
+                self.current_subroutine_ptr = subrout.previous_sub_ptr;
+            },
+            .subroutine_end => |subrout| {
+                _ = subrout;
+            },
             .group_start => |grp| { 
                 if (grp.previous_group_ptr) |_| {
                     try self.groups[grp.current_group].trimTop(); // Most recent group is not valid; give it back.

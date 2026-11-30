@@ -29,6 +29,17 @@ pub const RepeatStackFrame = struct { // Reused RepeatStackFrame from repeat byt
     escape_jmp_index: usize,
 };
 
+pub const SubroutineStartStackFrame = struct {
+    previous_sub_ptr: ?usize,
+    previous_ret_addr: ?usize,
+    id: usize,
+};
+
+pub const SubroutineEndStackFrame = struct {
+    ending_ret_addr: ?usize,
+    jumped_from_ip: usize,
+};
+
 pub const ChoicePointStackFrame = struct {
     backtrack_ip: usize,
     stack_depth: usize,
@@ -58,6 +69,8 @@ pub const StackFrame = union(enum) {
     repeat: RepeatStackFrame,
     group_start: GroupStartStackFrame,
     group_end: GroupEndStackFrame,
+    subroutine_start: SubroutineStartStackFrame, 
+    subroutine_end: SubroutineEndStackFrame,
     lookahead: LookaheadStackFrame,
     atomic: void, // doesn't have to do anything for now.
 };

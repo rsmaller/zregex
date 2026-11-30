@@ -51,7 +51,10 @@ pub const Instruction = union(enum) {
         jmp_index: usize,
     },
     neg_lookbehind_end: void,
-    subroutine: usize,
+    subroutine: struct { 
+        jmp: usize, 
+        id: usize,
+    },
     backref: usize,
     class: u256, // binary-optimized for every 8-bit character.
 };

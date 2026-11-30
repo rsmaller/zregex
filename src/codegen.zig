@@ -43,19 +43,19 @@ fn propagateFixups(fixups: []usize, labels: []Label, instructions: []instruction
             .jmp => {
                 instructions[current].jmp = labels[instructions[current].jmp].jmp;
             },
-            .subroutine => |id| { // Subroutines can't resolve their labels immediately because they use a group ID pointer.
+            .subroutine => |subrout| { // Subroutines can't resolve their labels immediately because they use a group ID pointer.
                 var relevant_label: Label = undefined;
                 var label_found = false;
                 for (labels) |label| {
                     if (label.id) |grp_id| {
-                        if (grp_id == id) {
+                        if (grp_id == subrout.jmp) {
                             label_found = true;
                             relevant_label = label;
                             break;
                         }
                     } 
                 }
-                instructions[current].subroutine = relevant_label.jmp + 1; // Skip past the CAP_START instruction.
+                instructions[current].subroutine.jmp = relevant_label.jmp + 1; // Skip past the CAP_START instruction.
             },
             else => {},
         }
@@ -127,10 +127,12 @@ fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions
             switch (subrout.data) {
                 .name => |name| {
                     const id = head_ptr.map.name_to_id_map.get(name) orelse return core_types.CodegenError.BadAnalysis;
-                    _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = true }, instruction_types.Instruction{ .subroutine = id }, instruction_ptr);     
+                    _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = true }, 
+                        instruction_types.Instruction{ .subroutine = .{ .id = id, .jmp = id } }, instruction_ptr);     
                 },
                 .id => |id| {
-                    _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = true }, instruction_types.Instruction{ .subroutine = id }, instruction_ptr);     
+                    _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = true }, 
+                        instruction_types.Instruction{ .subroutine = .{ .id = id, .jmp = id } }, instruction_ptr);     
                 },
             }
             // For non-recursive subroutine calls, possibly emit grouping instruction later.
