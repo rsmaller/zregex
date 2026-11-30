@@ -10,12 +10,15 @@ const ast_optimization_unroll = 4;
 
 pub fn analyze(allocator: anytype, ast: *ast_types.ASTNode) !ast_types.AnalyzedAST {
     var current_grp_id: usize = 1;
-    try setASTGroupIDs(ast, &current_grp_id);
+    var group_stack_by_id = try Stack(*ast_types.ASTNode).init(allocator);
+    try group_stack_by_id.push(ast); // Index 0 must be the main match.
+    defer group_stack_by_id.deinit();
+    try setASTGroupIDs(ast, &current_grp_id, &group_stack_by_id);
     var mapping = try mapNames(allocator, ast);
     try genericASTAnalyze(ast); // Analysis tree-walks split from trimming to simplify debugging; may be merged at a later date.
     var initial_grp_stack: Stack(usize) = try Stack(usize).init(allocator);
     defer initial_grp_stack.deinit();
-    try resolveASTRecursion(ast, mapping, initial_grp_stack);
+    try resolveASTRecursion(ast, mapping, initial_grp_stack, group_stack_by_id, null);
     try trimASTGeneric(allocator, ast);
     try trimASTConcatenations(allocator, ast);
     errdefer {
@@ -90,7 +93,8 @@ fn mapNamesRecursive(allocator: anytype, name_to_id_map: *std.StringHashMap(usiz
 }
 
 /// Recursively walks through the AST tree after group IDs are set to mark subroutines that are recursive for later analysis.
-fn resolveASTRecursion(ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, group_id_stack: Stack(usize)) !void {
+fn resolveASTRecursion(ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, group_id_stack: Stack(usize), 
+    group_ast_stack: Stack(*ast_types.ASTNode), search_id: ?usize) !void {
     var local_group_id_stack = try group_id_stack.dupe();
     defer local_group_id_stack.deinit();
     switch (ast.*) {
@@ -98,42 +102,38 @@ fn resolveASTRecursion(ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, g
             if (grp.id) |id| {
                 try local_group_id_stack.push(id);
             }
-            try resolveASTRecursion(grp.expr, mapping, local_group_id_stack);
+            try resolveASTRecursion(grp.expr, mapping, local_group_id_stack, group_ast_stack, search_id);
         }, // outside of group, just recurse.
         .alternation => |alt| {
             for (alt.parts) |item| {
-                try resolveASTRecursion(item, mapping, local_group_id_stack);
+                try resolveASTRecursion(item, mapping, local_group_id_stack, group_ast_stack, search_id);
             }
         },
         .concatenation => |concat| {
             for (concat.parts) |item| {
-                try resolveASTRecursion(item, mapping, local_group_id_stack);
+                try resolveASTRecursion(item, mapping, local_group_id_stack, group_ast_stack, search_id);
             }
         },
         .repetition => |rep| {
-            try resolveASTRecursion(rep.child, mapping, local_group_id_stack);
+            try resolveASTRecursion(rep.child, mapping, local_group_id_stack, group_ast_stack, search_id);
         },
         .subroutine => |*subrout| {
-            switch(subrout.data) {
-                .id => |id| {
-                    if (local_group_id_stack.hasItem()) {
-                        for (local_group_id_stack.data) |item| {
-                            if (id == item) {
-                                subrout.recursive = true;
-                            }
-                        }
+            const id: usize = switch(subrout.data) {
+                .id => |sw_id| sw_id,
+                .name => |name| mapping.name_to_id_map.get(name) orelse return core_types.AnalysisError.InvalidGroupName,
+            };
+            if (local_group_id_stack.hasItem()) {
+                for (local_group_id_stack.data) |item| {
+                    if (search_id) |id_recursion_check| {
+                        if (id_recursion_check == item) {
+                            subrout.recursive = true;
+                        } else if (!subrout.recursive) {
+                            try resolveASTRecursion(try group_ast_stack.fetchAtIndex(id), mapping, group_id_stack, group_ast_stack, id);
+                        } 
+                    } else {
+                        try resolveASTRecursion(try group_ast_stack.fetchAtIndex(id), mapping, group_id_stack, group_ast_stack, id);
                     }
-                },
-                .name => |name| {
-                    const id = mapping.name_to_id_map.get(name) orelse return core_types.AnalysisError.InvalidGroupName;
-                    if (local_group_id_stack.hasItem()) {
-                        for (local_group_id_stack.data) |item| {
-                            if (id == item) {
-                                subrout.recursive = true;
-                            }
-                        }
-                    }
-                },
+                }
             }
             return;
         },
@@ -147,18 +147,21 @@ fn resolveASTRecursion(ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, g
 }
 
 /// Recursively walks through the AST tree and sets group IDs. Must be done in its own pass.
-fn setASTGroupIDs(ast: *ast_types.ASTNode, id: *usize) !void {
+/// Outvals to an array of AST pointers; when the function is finished, they will point to 
+/// the AST node representing the group.
+fn setASTGroupIDs(ast: *ast_types.ASTNode, id: *usize, grp_ptrs: *Stack(*ast_types.ASTNode)) !void {
     switch (ast.*) {
         .group => |grp| { // set ID, increment, and then recurse for group.
             switch (grp.type) {
                 .capturing => {
                     ast.group.id = id.*;
                     id.* += 1;
-                    try setASTGroupIDs(grp.expr, id);
+                    try grp_ptrs.push(ast);
+                    try setASTGroupIDs(grp.expr, id, grp_ptrs);
                 },
                 .non_capturing => |non_capt| {
                     ast.group.id = null;
-                    try setASTGroupIDs(grp.expr, id);
+                    try setASTGroupIDs(grp.expr, id, grp_ptrs);
                     switch (non_capt) {
                         .lookbehind => {
                             const len = matchRequirementRange(grp.expr) catch {
@@ -182,16 +185,16 @@ fn setASTGroupIDs(ast: *ast_types.ASTNode, id: *usize) !void {
         }, // outside of group, just recurse.
         .alternation => |alt| {
             for (alt.parts) |item| {
-                try setASTGroupIDs(item, id);
+                try setASTGroupIDs(item, id, grp_ptrs);
             }
         },
         .concatenation => |concat| {
             for (concat.parts) |item| {
-                try setASTGroupIDs(item, id);
+                try setASTGroupIDs(item, id, grp_ptrs);
             }
         },
         .repetition => |rep| {
-            try setASTGroupIDs(rep.child, id);
+            try setASTGroupIDs(rep.child, id, grp_ptrs);
         },
         .class => {
             return;
