@@ -3,12 +3,17 @@ const core_types = @import("core_types.zig");
 const ast_types = @import("ast_types.zig");
 const instruction_types = @import("instruction_types.zig");
 
+const Label = struct {
+    jmp: usize,
+    id: ?usize,
+};
+
 pub fn emit(allocator: anytype, analyzed_ast: ast_types.AnalyzedAST) ![]instruction_types.Instruction {
     const ast = analyzed_ast.ast;
     const group_count = analyzed_ast.group_count;
-    var labels: std.ArrayList(usize) = try std.ArrayList(usize).initCapacity(allocator, 8);
+    var labels = try std.ArrayList(Label).initCapacity(allocator, 8); // Array where each index is a label and the data stored there is where the label jumps to.
     defer labels.deinit(allocator);
-    var fixups: std.ArrayList(usize) = try std.ArrayList(usize).initCapacity(allocator, 8);
+    var fixups = try std.ArrayList(usize).initCapacity(allocator, 8); // Array of instruction indices that need their jumps filled out.
     defer fixups.deinit(allocator);
     var instructions: std.ArrayList(instruction_types.Instruction) = try std.ArrayList(instruction_types.Instruction).initCapacity(allocator, 8);
     defer instructions.deinit(allocator);
@@ -26,36 +31,52 @@ pub fn emit(allocator: anytype, analyzed_ast: ast_types.AnalyzedAST) ![]instruct
     return result;
 }
 
-// Replaces JMP and SPLIT instruction label values with actual bytecode-pointing values.
-fn propagateFixups(fixups: []usize, labels: []usize, instructions: []instruction_types.Instruction) !void {
+/// Replaces JMP, SPLIT, and SUBROUTINE instruction label values with actual bytecode-pointing values.
+fn propagateFixups(fixups: []usize, labels: []Label, instructions: []instruction_types.Instruction) !void {
     for (0..fixups.len) |i| {
         const current = fixups[i];
         switch (instructions[current]) {
             .split => {
-                instructions[current].split.left = labels[instructions[current].split.left];
-                instructions[current].split.right = labels[instructions[current].split.right];
+                instructions[current].split.left = labels[instructions[current].split.left].jmp;
+                instructions[current].split.right = labels[instructions[current].split.right].jmp;
             },
             .jmp => {
-                instructions[current].jmp = labels[instructions[current].jmp];
+                instructions[current].jmp = labels[instructions[current].jmp].jmp;
+            },
+            .subroutine => |id| { // Subroutines can't resolve their labels immediately because they use a group ID pointer.
+                var relevant_label: Label = undefined;
+                var label_found = false;
+                for (labels) |label| {
+                    if (label.id) |grp_id| {
+                        if (grp_id == id) {
+                            label_found = true;
+                            relevant_label = label;
+                            break;
+                        }
+                    } 
+                }
+                instructions[current].subroutine = relevant_label.jmp + 1; // Skip past the CAP_START instruction.
             },
             else => {},
         }
     }
 }
 
-fn emitLabel(allocator: anytype, labels: *std.ArrayList(usize), instruction_ptr: *usize) !void { // Emits a jump reference label at the current instruction pointer.
-    try labels.append(allocator, instruction_ptr.*);
+fn emitLabel(allocator: anytype, labels: *std.ArrayList(Label), instruction_ptr: *usize) !void { // Emits a jump reference label at the current instruction pointer.
+    try labels.append(allocator, .{ .jmp = instruction_ptr.*, .id = null });
 }
 
-fn emitInstruction(allocator: anytype, instructions: *std.ArrayList(instruction_types.Instruction), fixups: *std.ArrayList(usize), permit_fixups: struct { permit_fixups: bool }, data: instruction_types.Instruction, index_ptr: *usize) !usize {
+fn emitGroupLabel(allocator: anytype, labels: *std.ArrayList(Label), instruction_ptr: *usize, grp_id: usize) !void {
+    try labels.append(allocator, .{ .jmp = instruction_ptr.*, .id = grp_id }); 
+}
+
+fn emitInstruction(allocator: anytype, instructions: *std.ArrayList(instruction_types.Instruction), fixups: *std.ArrayList(usize), 
+    permit_fixups: struct { permit_fixups: bool }, data: instruction_types.Instruction, index_ptr: *usize) !usize {
     try instructions.append(allocator, data);
     index_ptr.* += 1;
     if (permit_fixups.permit_fixups) {
         switch (data) {
-            .jmp => {
-                try fixups.append(allocator, index_ptr.* - 1);
-            },
-            .split => {
+            .jmp, .split, .subroutine => {
                 try fixups.append(allocator, index_ptr.* - 1);
             },
             else => {}, // Exhaustive switch requirement.
@@ -99,10 +120,20 @@ fn ToLiteralInstruction(leaf: ast_types.AtomNode) !instruction_types.LiteralInst
     return ret;
 }
 
-fn emitRecursive(allocator: anytype, labels: *std.ArrayList(usize), instructions: *std.ArrayList(instruction_types.Instruction), fixups: *std.ArrayList(usize), ast: *ast_types.ASTNode, head_ptr: *const ast_types.AnalyzedAST, instruction_ptr: *usize, recursion_level: usize) !void {
+fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions: *std.ArrayList(instruction_types.Instruction), 
+    fixups: *std.ArrayList(usize), ast: *ast_types.ASTNode, head_ptr: *const ast_types.AnalyzedAST, instruction_ptr: *usize, recursion_level: usize) !void {
     switch (ast.*) {
-        .subroutine => {
-            // Implement codegen in another commit.
+        .subroutine => |subrout| {
+            switch (subrout.data) {
+                .name => |name| {
+                    const id = head_ptr.map.name_to_id_map.get(name) orelse return core_types.CodegenError.BadAnalysis;
+                    _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = true }, instruction_types.Instruction{ .subroutine = id }, instruction_ptr);     
+                },
+                .id => |id| {
+                    _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = true }, instruction_types.Instruction{ .subroutine = id }, instruction_ptr);     
+                },
+            }
+            // For non-recursive subroutine calls, possibly emit grouping instruction later.
         },
         .atom => |leaf| {
             switch (leaf.atom) {
@@ -147,7 +178,7 @@ fn emitRecursive(allocator: anytype, labels: *std.ArrayList(usize), instructions
             switch (grp.type) {
                 .capturing => {
                     if (grp.id) |id| {
-                        try emitLabel(allocator, labels, instruction_ptr);
+                        try emitGroupLabel(allocator, labels, instruction_ptr, id); // Label at the start of the group. Subroutines use this to jump to on-call.
                         _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, .{ .capture_start = id }, instruction_ptr);
                         try emitRecursive(allocator, labels, instructions, fixups, grp.expr, head_ptr, instruction_ptr, recursion_level + 1);
                         try emitLabel(allocator, labels, instruction_ptr);

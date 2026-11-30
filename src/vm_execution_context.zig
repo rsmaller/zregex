@@ -84,6 +84,10 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
             .allocate_groups, .header_start, .header_end => { // This should only be done once per higher-level call to the VM, at bytecode index 0.
                 return core_types.MatchError.BadHeaderScan;
             },
+            .subroutine => |jmp_ptr| {
+                _ = jmp_ptr;
+                // Jump to the represented group. 
+            },
             .split => |split_instr| {
                 const current_count = try self.currentCount() orelse 0;
                 try self.stack.push(.{ .choice_point = .{ .backtrack_ip = split_instr.right, .backtrack_str_ptr = self.str_ptr, .stack_depth = self.stack.len(), .previous_count = current_count, .previous_rep_ptr = self.current_rep_ptr } });
