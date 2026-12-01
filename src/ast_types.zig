@@ -3,6 +3,7 @@ const std = @import("std");
 const type_reflection = @import("type_reflection.zig");
 const core_types = @import("core_types.zig");
 const repetition_types = @import("repetition_types.zig");
+const generic_data_structure_types = @import("generic_data_structure_types.zig");
 
 pub const RepetitionNode = struct { // Parent node to another node constructed by a quantifier.
     child: *ASTNode,
@@ -174,6 +175,12 @@ pub const SubroutineNode = struct {
         id: usize,
     },
     recursive: bool, // Used during analysis; recursive subroutines can't have their match lengths functionally calculated.
+    pub fn id(self: *const @This(), name_map: core_types.NameIDMap) !usize {
+        return switch(self.data) {
+            .id => |sw_id| sw_id,
+            .name => |name| name_map.name_to_id_map.get(name) orelse return core_types.AnalysisError.InvalidGroupName,
+        };
+    }
     pub fn equals(self: *const @This(), other: @This()) bool {
         if (std.meta.activeTag(self.data) != std.meta.activeTag(other.data)) return false;
         switch(self.data) {
@@ -182,8 +189,8 @@ pub const SubroutineNode = struct {
                     return false;
                 }
             },
-            .id => |id| {
-                if (id != other.data.id) {
+            .id => |grp_id| {
+                if (grp_id != other.data.id) {
                     return false;
                 }
             },
@@ -375,10 +382,12 @@ pub const ASTNode = union(enum) {
 pub const AnalyzedAST = struct { // User-facing AST returned.
     ast: *ASTNode,
     group_count: usize,
+    group_id_stack: generic_data_structure_types.Stack(*ASTNode),
     map: core_types.NameIDMap,
     allocator: std.mem.Allocator, // The analyzed AST
     pub fn deinit(self: *@This()) void {
         self.ast.deinit(self.allocator); // For the sake of not bloating the namespace, and not exploding the size of the AST, each node does not contain its own allocator.
         self.map.deinit();
+        self.group_id_stack.deinit();
     }
 };

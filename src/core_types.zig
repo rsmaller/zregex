@@ -26,7 +26,7 @@ pub const ASTPrintOptions = extern struct {
 };
 
 pub const Pattern = struct {
-    ast: ?*ast_types.ASTNode,
+    ast: ?ast_types.AnalyzedAST,
     map: NameIDMap,
     bytecode: []instruction_types.Instruction,
     allocator: std.mem.Allocator,
@@ -34,8 +34,8 @@ pub const Pattern = struct {
         return try vm.match(allocator, self, string);
     }
     pub fn deinit(self: *@This()) void {
-        if (self.ast) |ast| {
-            ast.deinit(self.allocator);
+        if (self.ast) |*ast| {
+            ast.deinit();
         }
         self.allocator.free(self.bytecode);
         self.map.deinit();

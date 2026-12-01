@@ -12,14 +12,14 @@ pub fn analyze(allocator: anytype, ast: *ast_types.ASTNode) !ast_types.AnalyzedA
     var current_grp_id: usize = 1;
     var group_stack_by_id = try Stack(*ast_types.ASTNode).init(allocator);
     try group_stack_by_id.push(ast); // Index 0 must be the main match.
-    defer group_stack_by_id.deinit();
+    // defer group_stack_by_id.deinit();
     try setASTGroupIDs(ast, &current_grp_id, &group_stack_by_id);
     var mapping = try mapNames(allocator, ast);
     errdefer {
         mapping.id_to_name_map.deinit();
         destroyNameMap(allocator, &mapping.name_to_id_map); // name map owns name string allocations; therefore, it frees them.
     }
-    try genericASTAnalyze(ast); // Analysis tree-walks split from trimming to simplify debugging; may be merged at a later date.
+    try genericASTAnalyze(ast, mapping, group_stack_by_id); // Analysis tree-walks split from trimming to simplify debugging; may be merged at a later date.
     var initial_grp_stack: Stack(usize) = try Stack(usize).init(allocator);
     defer initial_grp_stack.deinit();
     try resolveASTRecursion(ast, mapping, initial_grp_stack, group_stack_by_id, null);
@@ -30,6 +30,7 @@ pub fn analyze(allocator: anytype, ast: *ast_types.ASTNode) !ast_types.AnalyzedA
         .ast = ast,
         .map = mapping,
         .group_count = current_grp_id,
+        .group_id_stack = group_stack_by_id,
         .allocator = allocator,
     };
 }
@@ -159,27 +160,9 @@ fn setASTGroupIDs(ast: *ast_types.ASTNode, id: *usize, grp_ptrs: *Stack(*ast_typ
                     try grp_ptrs.push(ast);
                     try setASTGroupIDs(grp.expr, id, grp_ptrs);
                 },
-                .non_capturing => |non_capt| {
+                .non_capturing => {
                     ast.group.id = null;
                     try setASTGroupIDs(grp.expr, id, grp_ptrs);
-                    switch (non_capt) {
-                        .lookbehind => {
-                            const len = matchRequirementRange(grp.expr) catch {
-                                return core_types.ParsingError.VariableLookbehindRange;
-                            };
-                            switch (len.max) {
-                                .unbounded => {
-                                    return core_types.ParsingError.VariableLookbehindRange;
-                                },
-                                .bounded => {
-                                    if (len.max.bounded != len.min) {
-                                        return core_types.ParsingError.VariableLookbehindRange;
-                                    }
-                                },
-                            }
-                        }, 
-                        else => {},
-                    }
                 }
             }
         }, // outside of group, just recurse.
@@ -206,18 +189,18 @@ fn setASTGroupIDs(ast: *ast_types.ASTNode, id: *usize, grp_ptrs: *Stack(*ast_typ
 }
 
 /// Recursively walks through the AST tree and asserts semantic rules.
-fn genericASTAnalyze(ast: *ast_types.ASTNode) !void {
+fn genericASTAnalyze(ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, group_id_stack: Stack(*ast_types.ASTNode)) !void {
     switch (ast.*) {
         .group => |grp| { // set ID, increment, and then recurse for group.
             switch (grp.type) {
                 .capturing => {
-                    try genericASTAnalyze(grp.expr);
+                    try genericASTAnalyze(grp.expr, mapping, group_id_stack);
                 },
                 .non_capturing => |non_capt| {
-                    try genericASTAnalyze(grp.expr);
+                    try genericASTAnalyze(grp.expr, mapping, group_id_stack);
                     switch (non_capt) {
                         .lookbehind => {
-                            const len = matchRequirementRange(grp.expr) catch {
+                            const len = matchRequirementRange(grp.expr, mapping, group_id_stack) catch {
                                 return core_types.ParsingError.VariableLookbehindRange;
                             };
                             switch (len.max) {
@@ -238,17 +221,17 @@ fn genericASTAnalyze(ast: *ast_types.ASTNode) !void {
         }, // outside of group, just recurse.
         .alternation => |alt| {
             for (alt.parts) |item| {
-                try genericASTAnalyze(item);
+                try genericASTAnalyze(item, mapping, group_id_stack);
             }
         },
         .concatenation => |concat| {
             for (concat.parts) |item| {
-                try genericASTAnalyze(item);
+                try genericASTAnalyze(item, mapping, group_id_stack);
             }
         },
         .repetition => |rep| {
             try assertRepetitionAllowance(rep.child);
-            try genericASTAnalyze(rep.child);
+            try genericASTAnalyze(rep.child, mapping, group_id_stack);
         },
         .class => {
             return;
@@ -419,27 +402,27 @@ fn alternationBound(a: repetition_types.RepetitionRangeType, b: repetition_types
 
 /// Checks the width of characters that may be represented by an AST; it does NOT check how many characters the resulting bytecode will consume.
 /// Should only be used for analysis length assertions, like lookbehinds, or debug printing.
-pub fn matchRequirementRange(ast: *const ast_types.ASTNode) core_types.AnalysisError!repetition_types.RepetitionRangeType {
+pub fn matchRequirementRange(ast: *const ast_types.ASTNode, mapping: core_types.NameIDMap, group_id_stack: Stack(*ast_types.ASTNode)) !repetition_types.RepetitionRangeType {
     var result = repetition_types.RepetitionRangeType{ .min = 0, .max = .{ .bounded = 0 } };
     switch (ast.*) {
         .group => |grp| { // set ID, increment, and then recurse for group.
-            return try matchRequirementRange(grp.expr);
+            return try matchRequirementRange(grp.expr, mapping, group_id_stack);
         }, // outside of group, just recurse.
         .alternation => |alt| {
-            result = try matchRequirementRange(alt.parts[0]);
+            result = try matchRequirementRange(alt.parts[0], mapping, group_id_stack);
             for (alt.parts[1..]) |item| {
-                result = alternationBound(result, try matchRequirementRange(item));
+                result = alternationBound(result, try matchRequirementRange(item, mapping, group_id_stack));
             }
             return result;
         },
         .concatenation => |concat| {
             for (concat.parts) |item| {
-                result = addBound(result, try matchRequirementRange(item));
+                result = addBound(result, try matchRequirementRange(item, mapping, group_id_stack));
             }
             return result;
         },
         .repetition => |rep| {
-            return timesBound(rep.reps, try matchRequirementRange(rep.child));
+            return timesBound(rep.reps, try matchRequirementRange(rep.child, mapping, group_id_stack));
         },
         .class => {
             return repetition_types.RepetitionRangeType{ .min = 1, .max = .{ .bounded = 1 } };
@@ -461,7 +444,8 @@ pub fn matchRequirementRange(ast: *const ast_types.ASTNode) core_types.AnalysisE
             if (subrout.recursive) {
                 return core_types.AnalysisError.UnknownLength;
             } else {
-                return repetition_types.RepetitionRangeType{ .min = 0, .max = .{ .bounded = 0 } }; // Come up with some way to fetch the groups through a context.
+                return matchRequirementRange(try group_id_stack.fetchAtIndex(try subrout.id(mapping)), mapping, group_id_stack);
+                // return repetition_types.RepetitionRangeType{ .min = 0, .max = .{ .bounded = 0 } }; // Come up with some way to fetch the groups through a context.
             }
         },
         .epsilon, .failed_parse => {

@@ -29,7 +29,7 @@ pub fn compile(allocator: anytype, str_to_parse: []const u8) !Pattern {
     const bytecode = try codegen.emit(allocator, analyzed_ast);
     // No need to defer at end; failure means it was never allocated.
     return Pattern{
-        .ast = analyzed_ast.ast,
+        .ast = analyzed_ast,
         .map = analyzed_ast.map,
         .bytecode = bytecode,
         .allocator = allocator, // The compile function, analyzer, and codegen are all done under one allocator which is stored here.

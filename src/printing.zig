@@ -3,6 +3,8 @@ const analyzer = @import("analyzer.zig");
 const core_types = @import("core_types.zig");
 const ast_types = @import("ast_types.zig");
 const instruction_types = @import("instruction_types.zig");
+const generic_data_structure_types = @import("generic_data_structure_types.zig");
+const Stack = generic_data_structure_types.Stack;
 
 fn debugPrint(comptime fmt: []const u8, args: anytype) !void {
     std.debug.print(fmt, args);
@@ -196,7 +198,7 @@ fn printBinary(out_interface: anytype, binval: anytype, options: struct { show_l
 
 pub fn printAST(out_interface: anytype, pattern: core_types.Pattern, options: core_types.ASTPrintOptions) void {
     if (pattern.ast) |ast| {
-        printASTRecursive(out_interface, ast, options, 0) catch |err| {
+        printASTRecursive(out_interface, ast.ast, ast.map, ast.group_id_stack, options, 0) catch |err| {
             std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
         };
     } else {
@@ -207,12 +209,12 @@ pub fn printAST(out_interface: anytype, pattern: core_types.Pattern, options: co
 }
 
 // Internals.
-fn printASTRecursive(out_interface: anytype, ast: *ast_types.ASTNode, options: core_types.ASTPrintOptions, recursion_level: usize) !void {
+fn printASTRecursive(out_interface: anytype, ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, group_id_stack: Stack(*ast_types.ASTNode), options: core_types.ASTPrintOptions, recursion_level: usize) !void {
     for (0..recursion_level) |_| {
         try out_interface.print("\t", .{});
     }
     if (options.show_match_width) {
-        const len = analyzer.matchRequirementRange(ast);
+        const len = analyzer.matchRequirementRange(ast, mapping, group_id_stack);
         if (len) |non_error_len| {
             switch (non_error_len.max) {
                 .bounded => {
@@ -258,12 +260,12 @@ fn printASTRecursive(out_interface: anytype, ast: *ast_types.ASTNode, options: c
                     try out_interface.print("REPETITION(min = {}, max = inf, type = {s})\n", .{ rep.reps.min, @tagName(rep.rep_type) });
                 },
             }
-            try printASTRecursive(out_interface, rep.child, options, recursion_level + 1);
+            try printASTRecursive(out_interface, rep.child, mapping, group_id_stack, options, recursion_level + 1);
         },
         .alternation => |alt| {
             try out_interface.print("ALTERNATION()\n", .{});
             for (0..alt.parts.len) |i| {
-                try printASTRecursive(out_interface, alt.parts[i], options, recursion_level + 1);
+                try printASTRecursive(out_interface, alt.parts[i], mapping, group_id_stack, options, recursion_level + 1);
             }
         },
         .group => |grp| {
@@ -277,12 +279,12 @@ fn printASTRecursive(out_interface: anytype, ast: *ast_types.ASTNode, options: c
                 },
             }
             try out_interface.print("negated = {})\n", .{grp.negated});
-            try printASTRecursive(out_interface, grp.expr, options, recursion_level + 1);
+            try printASTRecursive(out_interface, grp.expr, mapping, group_id_stack, options, recursion_level + 1);
         },
         .concatenation => |concat| {
             try out_interface.print("CONCATENATION()\n", .{});
             for (0..concat.parts.len) |i| {
-                try printASTRecursive(out_interface, concat.parts[i], options, recursion_level + 1);
+                try printASTRecursive(out_interface, concat.parts[i], mapping, group_id_stack, options, recursion_level + 1);
             }
         },
         .class => |class_item| {

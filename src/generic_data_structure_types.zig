@@ -27,7 +27,7 @@ pub fn Stack(T: type) type {
         pub fn elementCount(self: *const @This()) usize { // Returns how many elements are in the stack currently.
             return self.size;
         }
-        pub fn deinit(self: *@This()) void {
+        pub fn deinit(self: *const @This()) void {
             self.allocator.free(self.data);
         }
         pub fn push(self: *@This(), item: T) !void {
