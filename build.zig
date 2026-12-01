@@ -121,8 +121,9 @@ pub fn build(b: *std.Build) void {
     // Test options.
     const test_options = b.addOptions();
     const fuzzlen = b.option(usize, "fuzzlen", "The length of the buffer the fuzzer will use for testing.") orelse 32; // Default fuzz length is 32.
-    std.debug.print("Fuzzing will be done with length {d}\n", .{fuzzlen});
     test_options.addOption(usize, "fuzzlen", fuzzlen);
+    const fuzzoutfile = b.option([]const u8, "fuzzoutfile", "File that will be repeatedly written to with the input pattern. WARNING: will be overwritten many times until completion/failure."); 
+    test_options.addOption(?[]const u8, "fuzzoutfile", fuzzoutfile);
     exe_tests.root_module.addOptions("test_options", test_options);
 
     // Type reflection testing.

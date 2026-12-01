@@ -159,6 +159,9 @@ pub fn scanBracketDelimitedGroupName(self: *@This()) ![]const u8 {
     }
     const start = self.str_ptr + 1;
     var end: usize = start; // Consume '<'.
+    if (end >= len) {
+        return core_types.ParsingError.EndOfString;
+    }
     switch (self.string[end]) {
         '0' ... '9' => {
             return core_types.ParsingError.InvalidGroupName;

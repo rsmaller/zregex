@@ -379,7 +379,6 @@ pub const AnalyzedAST = struct { // User-facing AST returned.
     allocator: std.mem.Allocator, // The analyzed AST
     pub fn deinit(self: *@This()) void {
         self.ast.deinit(self.allocator); // For the sake of not bloating the namespace, and not exploding the size of the AST, each node does not contain its own allocator.
-        self.map.name_to_id_map.deinit();
-        self.map.id_to_name_map.deinit();
+        self.map.deinit();
     }
 };

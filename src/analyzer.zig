@@ -15,16 +15,16 @@ pub fn analyze(allocator: anytype, ast: *ast_types.ASTNode) !ast_types.AnalyzedA
     defer group_stack_by_id.deinit();
     try setASTGroupIDs(ast, &current_grp_id, &group_stack_by_id);
     var mapping = try mapNames(allocator, ast);
+    errdefer {
+        mapping.id_to_name_map.deinit();
+        destroyNameMap(allocator, &mapping.name_to_id_map); // name map owns name string allocations; therefore, it frees them.
+    }
     try genericASTAnalyze(ast); // Analysis tree-walks split from trimming to simplify debugging; may be merged at a later date.
     var initial_grp_stack: Stack(usize) = try Stack(usize).init(allocator);
     defer initial_grp_stack.deinit();
     try resolveASTRecursion(ast, mapping, initial_grp_stack, group_stack_by_id, null);
     try trimASTGeneric(allocator, ast);
     try trimASTConcatenations(allocator, ast);
-    errdefer {
-        mapping.id_to_name_map.deinit();
-        destroyNameMap(allocator, &mapping.name_to_id_map); // name map owns name string allocations; therefore, it frees them.
-    }
     try groupIDAnalyze(ast, current_grp_id, mapping);
     return ast_types.AnalyzedAST{
         .ast = ast,
