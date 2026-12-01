@@ -9,6 +9,7 @@ const Stack = generic_data_structure_types.Stack;
 
 const ast_optimization_unroll: usize = if (zregex_build_options.repunroll) |rep| rep else 8;
 
+/// Generic lib-facing function that analyzes an AST and returns a decorated version of that AST.
 pub fn analyze(allocator: anytype, ast: *ast_types.ASTNode) !ast_types.AnalyzedAST {
     var current_grp_id: usize = 1;
     var group_stack_by_id = try Stack(*ast_types.ASTNode).init(allocator);
@@ -36,6 +37,9 @@ pub fn analyze(allocator: anytype, ast: *ast_types.ASTNode) !ast_types.AnalyzedA
     };
 }
 
+/// Destroys a StringHashMap and assumes it owns the items it contains.
+/// Therefore, it frees the string keys contained in the map as well as
+/// the map itself.
 fn destroyNameMap(allocator: anytype, map: *std.StringHashMap(usize)) void {
     var iter = map.iterator();
     while (true) {
