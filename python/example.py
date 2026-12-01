@@ -1,4 +1,6 @@
-import zregex, sys
+import sys
+
+import zregex
 
 zregex.init()
 

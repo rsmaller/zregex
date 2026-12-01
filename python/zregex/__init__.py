@@ -1,5 +1,11 @@
 from .zregex import *
 
+
+class IDError(Exception):
+    def __init__(self, exception_str):
+        super()
+
+
 class Match:
     def __init__(self, match_ptr):
         self.groups = []
@@ -21,7 +27,7 @@ class Match:
             else:
                 return self.groups[item_id]
         else:
-            raise Exception("Invalid value passed to get item method!")
+            raise TypeError("Invalid value passed to get item method!")
     @property
     def _pattern(self):
         return self.__pattern
@@ -43,7 +49,7 @@ class Pattern:
         if self.__pattern is None or item_id is None:
             return None
         if item_id < 0:
-            raise Exception("Group ID must be a valid unsigned value")
+            raise ValueError("Group ID must be a valid unsigned value")
         name: c_char_p = id_to_name_internal(self.__pattern, item_id)
         if name is not None:
             return bytes(name).decode('utf-8')
@@ -68,10 +74,10 @@ class Pattern:
 def init(): # Hooks into _callback defined below.
     zregex.init_internal(zregex.callback_internal)
 
-def compile(string: str): # noqa
+def compile(string: str):
     ret = zregex.compile_internal(zregex.to_c_str_internal(string))
     if ret is None:
-        raise Exception("Unable to compile target string")
+        raise RuntimeError("Unable to compile target string")
     return Pattern(ret)
 
 def print_test():

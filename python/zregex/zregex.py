@@ -1,5 +1,6 @@
+import platform
+import sys
 from ctypes import *
-import platform, sys
 
 zregex_dylib = None
 
@@ -12,10 +13,10 @@ else:
 
 # Data types.
 class InternalMatch(Structure): # typedef struct match in header.
-    _fields_ = [ ("groups", POINTER(POINTER(c_char))), ("pattern_ptr", c_void_p), ("group_count", c_size_t) ]
+    _fields_ = ( ("groups", POINTER(POINTER(c_char))), ("pattern_ptr", c_void_p), ("group_count", c_size_t) ) 
 
 class ASTPrintOptions(Structure):
-    _fields_ = [ ("show_match_width", c_bool) ]
+    _fields_ = ( ("show_match_width", c_bool), ) 
 
 ZRegexCallbackFn = CFUNCTYPE(None, POINTER(c_char), c_size_t) # cannot use c_char_p due to null termination.
 
@@ -23,7 +24,7 @@ ZRegexCallbackFn = CFUNCTYPE(None, POINTER(c_char), c_size_t) # cannot use c_cha
 
 def __c_style_optional_type(item_type): # Returns a zig struct optional type.
     class ClassToReturn(Structure):
-        _fields_ = [ ("value", item_type) , ("present", c_bool) ]
+        _fields_ = ( ("value", item_type) , ("present", c_bool) )
         def unpack(self):
             if not self.present:
                 return None
