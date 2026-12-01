@@ -111,6 +111,7 @@ pub const MatchError = error {
     MissingStartFrame,
     InvalidMatchIndexRange,
     NullReturnAddress,
+    ExceededRecursionDepth,
 };
 
 pub const DebugError = error {

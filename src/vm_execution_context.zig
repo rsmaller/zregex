@@ -31,6 +31,7 @@ str_ptr: usize,
 current_group_ptr: ?usize, // the index that points to the current group frame.
 current_rep_ptr: ?usize,
 current_subroutine_ptr: ?usize,
+recursion_depth: usize,
 groups: []Stack(IntermediateMatchGroup),
 string: []const u8,
 
@@ -47,6 +48,7 @@ pub fn init(allocator: anytype, string: []const u8, groups: []Stack(Intermediate
         .str_ptr = start_ptr,
         .current_group_ptr = null,
         .current_subroutine_ptr = null,
+        .recursion_depth = 0,
         .groups = groups,
         .string = string,
     };
@@ -91,6 +93,10 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                 return core_types.MatchError.BadHeaderScan;
             },
             .subroutine => |subrout| {
+                if (self.recursion_depth >= zregex_build_options.recurselim) {
+                    return core_types.MatchError.ExceededRecursionDepth;
+                }
+                self.recursion_depth += 1;
                 try self.stack.push(.{ .subroutine_start = .{ .previous_ret_addr = self.ret_addr, .previous_sub_ptr = self.current_subroutine_ptr, .id = subrout.id } });
                 self.current_subroutine_ptr = self.stack.elementCount() - 1;
                 self.ret_addr = self.ip + 1;
@@ -151,6 +157,7 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                 if (self.current_subroutine_ptr != null and self.current_subroutine_ptr.? > self.current_group_ptr.? and 
                     (try self.currentSubroutineFrame()).id == id) {
                     try self.stack.push(.{ .subroutine_end = .{ .ending_ret_addr = self.ret_addr, .jumped_from_ip = self.ip } });
+                    self.recursion_depth -= 1;
                     try self.ret();
                 } else {
                     if (self.str_ptr > string.len) {
@@ -412,8 +419,10 @@ fn backtrack(self: *@This(), options: BacktrackOptions) !bool { // Returns false
             .subroutine_start => |subrout| {
                 self.ret_addr = subrout.previous_ret_addr;
                 self.current_subroutine_ptr = subrout.previous_sub_ptr;
+                self.recursion_depth -= 1;
             },
             .subroutine_end => |subrout| {
+                self.recursion_depth += 1;
                 _ = subrout;
             },
             .group_start => |grp| { 
