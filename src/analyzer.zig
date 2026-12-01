@@ -3,16 +3,17 @@ const ast_types = @import("ast_types.zig");
 const core_types = @import("core_types.zig");
 const repetition_types = @import("repetition_types.zig");
 const type_reflection = @import("type_reflection.zig");
+const zregex_build_options = @import("zregex_build_options");
 const generic_data_structure_types = @import("generic_data_structure_types.zig");
 const Stack = generic_data_structure_types.Stack;
 
-const ast_optimization_unroll = 4;
+const ast_optimization_unroll: usize = if (zregex_build_options.repunroll) |rep| rep else 8;
 
 pub fn analyze(allocator: anytype, ast: *ast_types.ASTNode) !ast_types.AnalyzedAST {
     var current_grp_id: usize = 1;
     var group_stack_by_id = try Stack(*ast_types.ASTNode).init(allocator);
     try group_stack_by_id.push(ast); // Index 0 must be the main match.
-    // defer group_stack_by_id.deinit();
+    errdefer group_stack_by_id.deinit();
     try setASTGroupIDs(ast, &current_grp_id, &group_stack_by_id);
     var mapping = try mapNames(allocator, ast);
     errdefer {
@@ -445,7 +446,6 @@ pub fn matchRequirementRange(ast: *const ast_types.ASTNode, mapping: core_types.
                 return core_types.AnalysisError.UnknownLength;
             } else {
                 return matchRequirementRange(try group_id_stack.fetchAtIndex(try subrout.id(mapping)), mapping, group_id_stack);
-                // return repetition_types.RepetitionRangeType{ .min = 0, .max = .{ .bounded = 0 } }; // Come up with some way to fetch the groups through a context.
             }
         },
         .epsilon, .failed_parse => {

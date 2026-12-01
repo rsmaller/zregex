@@ -69,6 +69,8 @@ pub fn build(b: *std.Build) void {
     const zregex_build_options = b.addOptions();
     const codelim = b.option(usize, "codelim", "The amount of instruction iterations permitted in the VM before an error is produced. If not provided, the amount is unbounded");
     zregex_build_options.addOption(?usize, "codelim", codelim);
+    const repunroll = b.option(usize, "repunroll", "The amount of repetitions that can be unrolled in the AST trimming stage. It is 8 by default.");
+    zregex_build_options.addOption(?usize, "repunroll", repunroll);
     zregex_mod.addOptions("zregex_build_options", zregex_build_options);
 
     // Executables.
