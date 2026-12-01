@@ -1,6 +1,7 @@
 #!/usr/bin/python3
+from os import path, system
 from sys import argv
-from os import system, path
+
 
 def main():
     if len(argv) < 3:
