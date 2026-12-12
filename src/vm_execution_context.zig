@@ -519,7 +519,7 @@ fn literalMatch(literal: instruction_types.LiteralInstruction, string: []const u
         },
         .any => {
             matching = true;
-            if (index >= string.len or string[index] == '\n') matching = false;
+            if (index >= string.len or string[index] == '\n' or string[index] == '\r') matching = false;
         },
         .word_boundary => { // Non-consuming inputs. Should be moved to bytecode itself, during analysis/codegen.
             if (index == 0 and index >= string.len) {

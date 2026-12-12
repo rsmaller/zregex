@@ -100,8 +100,20 @@ pub fn build(b: *std.Build) void {
         }),
     });
     exe2.root_module.linkLibrary(zregex_dylib);
+    const exe3 = b.addExecutable(.{
+        .name = "zgrep",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("example/zgrep-example.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "zregex", .module = zregex_mod },
+            },
+        }),
+    });
     b.installArtifact(exe);
     b.installArtifact(exe2);
+    b.installArtifact(exe3);
 
     // Tests.
     const test_filter = b.option([]const u8, "test-filter", "The target test to run.");
