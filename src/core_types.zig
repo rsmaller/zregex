@@ -30,6 +30,11 @@ pub const Pattern = struct {
     map: NameIDMap,
     bytecode: []instruction_types.Instruction,
     allocator: std.mem.Allocator,
+    pub fn matchFile(self: *const Pattern, allocator: anytype, file_reader: *std.Io.File.Reader) !?Match {
+        const file_buf = try file_reader.interface.readAllocAll(allocator, try file_reader.getSize());
+        defer allocator.free(file_buf);
+        return try vm.match(allocator, self, file_buf);
+    }
     pub fn match(self: *const Pattern, allocator: anytype, string: []const u8) !?Match {
         return try vm.match(allocator, self, string);
     }

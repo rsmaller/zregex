@@ -1,24 +1,9 @@
 // An example program using zregex as a native zig module.
 const std = @import("std");
 const zregex = @import("zregex");
+const custom_file_io = zregex.custom_file_io; // namespacing.
 const builtin = @import("builtin");
 const debug_enabled = builtin.mode == .debug;
-
-fn readFileBuf(allocator: anytype, io: std.Io, filename: []const u8) ![]const u8 {
-    var file: std.Io.File = undefined;
-    if (std.fs.path.isAbsolute(filename)) {
-        file = try std.Io.Dir.openFileAbsolute(io, filename, .{ .mode = .read_only, });
-    } else {
-        file = try std.Io.Dir.cwd().openFile(io, filename, .{ .mode = .read_only, });
-    }
-    const file_len = try file.length(io);
-    var reader_buf = try allocator.alloc(u8, file_len);
-    defer allocator.free(reader_buf);
-    @memset(reader_buf[0..], 0);
-    var file_reader_internal = file.reader(io, reader_buf);
-    var file_reader = &file_reader_internal.interface;
-    return try file_reader.readAllocAll(allocator, file_len);
-}
 
 pub fn main(init: std.process.Init) !void {
     var AllocatorBackend = std.heap.DebugAllocator(.{}){}; // else std.heap.FixedBufferAllocator.init(&fixed_alloc_buffer); // Use heap in debug mode and stack array for allocation in optimized mode.
@@ -38,8 +23,7 @@ pub fn main(init: std.process.Init) !void {
     var stdout_writer = std.Io.File.stdout().writer(init.io, &stdout_buffer);
     const stdout = &stdout_writer.interface;
     const file_to_match = args[2]; //"john.doe@gmail.com";
-    const file_data_buf = try readFileBuf(allocator, init.io, file_to_match);
-    defer allocator.free(file_data_buf);
+    const file: std.Io.File = try custom_file_io.genericFileOpen(init.io, file_to_match);
     const pattern = args[1];
     try stdout.print("Using allocator type {s}\n", .{@typeName(@TypeOf(AllocatorBackend))});
     // try stdout.print("Size of fixed alloc buffer: {d}\n", .{fixed_alloc_buffer.len});
@@ -54,7 +38,7 @@ pub fn main(init: std.process.Init) !void {
     zregex.printBytecode(stdout, compiled_pattern);
     try stdout.print("\nMatch against file {s}:\n", .{file_to_match});
     try stdout.flush();
-    var my_match = try compiled_pattern.match(allocator, file_data_buf);
+    var my_match = try compiled_pattern.matchFile(allocator, custom_file_io.getFileReader(init.io, file));
     defer {
         if (my_match) |_| {
             my_match.?.deinit();

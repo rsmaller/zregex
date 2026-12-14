@@ -25,6 +25,7 @@ typedef struct ASTPrintOptions { // Expose root.zig's ASTPrintOptions struct typ
 
 void *zregex_compile(const char *str);
 Match *zregex_match(void *pattern_handle, const char *string);
+Match *zregex_match_file(void *pattern_handle, FILE *file);
 
 void zregex_destroy_pattern(void *pattern_handle);
 void zregex_destroy_match(Match *match_handle);

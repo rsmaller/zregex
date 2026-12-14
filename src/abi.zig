@@ -142,7 +142,43 @@ pub export fn zregex_match(pattern_handle: PatternHandle, string: [*:0]u8) callc
     for (match_item.?.groups, 0..) |grp, i| {
         grp_ptr[i] = @ptrCast(grp); // Reuse groups allocated in VM.
     }
-    allocator.free(match_item.?.groups);
+    allocator.free(match_item.?.groups); // Don't deinit(); reuse the groups.
+    allocation.* = Match{ .groups = grp_ptr, .group_count = match_item.?.groups.len, .pattern_ptr = @ptrCast(pat) };
+    return allocation;
+}
+
+pub export fn zregex_match_file(pattern_handle: PatternHandle, file: *c_headers.FILE) callconv(.c) ?*Match {
+    const pat: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
+    var string_builder: std.ArrayList(u8) = std.ArrayList(u8).initCapacity(allocator, 8) catch {
+        return null;
+    };
+    defer string_builder.deinit(allocator);
+    while (c_headers.feof(file) == 0) {
+        var buf: [1024]u8 = @splat(0);
+        const read: usize = c_headers.fread(&buf, 1, 1023, file);
+        string_builder.appendSlice(allocator, buf[0..read]) catch {
+            return null;
+        };
+    }
+    const str = string_builder.items;
+    const match_item = pat.match(allocator, str) catch {
+        return null;
+    };
+    if (match_item) |_| {} else {
+        return null;
+    }
+    const allocation = allocator.create(Match) catch {
+        return null;
+    };
+    const grp_alloc = allocator.alloc(?[*:0]const u8, match_item.?.groups.len) catch {
+        allocator.destroy(allocation);
+        return null;
+    };
+    const grp_ptr: [*]?[*:0]const u8 = @ptrCast(grp_alloc.ptr);
+    for (match_item.?.groups, 0..) |grp, i| {
+        grp_ptr[i] = @ptrCast(grp); // Reuse groups allocated in VM.
+    }
+    allocator.free(match_item.?.groups); // Don't deinit(); reuse the groups.
     allocation.* = Match{ .groups = grp_ptr, .group_count = match_item.?.groups.len, .pattern_ptr = @ptrCast(pat) };
     return allocation;
 }

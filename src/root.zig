@@ -5,6 +5,7 @@ const codegen = @import("codegen.zig");
 pub const printing = @import("printing.zig");
 pub const type_reflection = @import("type_reflection.zig"); // Provided to the end user for declaration checks; they are useful!
 pub const core_types = @import("core_types.zig"); // The only type interface to be exposed to the user.
+pub const custom_file_io = @import("custom_file_io.zig");
 
 // Re-namespaced to the root of the module to increase brevity of the type when used.
 pub const Pattern = core_types.Pattern; // A fully compiled pattern with name mappings, the AST, and the bytecode.
