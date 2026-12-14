@@ -1,4 +1,4 @@
-// An example program using zregex as a native zig module.
+// An example grep program using zregex as a native zig module.
 const std = @import("std");
 const zregex = @import("zregex");
 const custom_file_io = zregex.custom_file_io; // namespacing.
@@ -6,7 +6,7 @@ const builtin = @import("builtin");
 const debug_enabled = builtin.mode == .debug;
 
 pub fn main(init: std.process.Init) !void {
-    var AllocatorBackend = std.heap.DebugAllocator(.{}){}; // else std.heap.FixedBufferAllocator.init(&fixed_alloc_buffer); // Use heap in debug mode and stack array for allocation in optimized mode.
+    var AllocatorBackend = std.heap.DebugAllocator(.{}){}; // Files can be quite large; this should only ever use the heap.
     const allocator = AllocatorBackend.allocator();
     defer {
         if (comptime zregex.type_reflection.declExists(@TypeOf(AllocatorBackend), "deinit", (&[_]type{std.builtin.Type.Fn})[0..] )) {
@@ -26,7 +26,6 @@ pub fn main(init: std.process.Init) !void {
     const file: std.Io.File = try custom_file_io.genericFileOpen(init.io, file_to_match);
     const pattern = args[1];
     try stdout.print("Using allocator type {s}\n", .{@typeName(@TypeOf(AllocatorBackend))});
-    // try stdout.print("Size of fixed alloc buffer: {d}\n", .{fixed_alloc_buffer.len});
     try stdout.print("Filename: {s}, Pattern: {s}\n", .{ file_to_match, pattern }); // So string and pattern print before errors.
     try stdout.flush();
     var compiled_pattern = try zregex.compile(allocator, pattern);
