@@ -16,9 +16,10 @@ all: zig-lib c
 zig-lib:
 	zig build
 
-c: ./c/c-example.c zig-lib
+c: ./c/c-example.c ./c/c-grep-example.c zig-lib
 	mkdir -p c-out
 	cp ./zig-out/bin/* ./c-out
 	cp ./zig-out/lib/* ./c-out
 	$(CC) ./c/c-example.c $(FLAGS) $(IFLAGS) $(LFLAGS) -lzregex -o c-out/c-example
+	$(CC) ./c/c-grep-example.c $(FLAGS) $(IFLAGS) $(LFLAGS) -lzregex -o c-out/c-grep-example
 	

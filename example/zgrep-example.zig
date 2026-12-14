@@ -17,7 +17,7 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     defer init.arena.allocator().free(args);
     if (args.len < 3) {
-        @panic("Please provide a string and pattern!");
+        @panic("Please provide a file path and pattern!");
     }
     var stdout_buffer: [1024]u8 = undefined;
     var stdout_writer = std.Io.File.stdout().writer(init.io, &stdout_buffer);
