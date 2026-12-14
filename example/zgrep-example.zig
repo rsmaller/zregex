@@ -17,8 +17,7 @@ fn readFileBuf(allocator: anytype, io: std.Io, filename: []const u8) ![]const u8
     @memset(reader_buf[0..], 0);
     var file_reader_internal = file.reader(io, reader_buf);
     var file_reader = &file_reader_internal.interface;
-    const size = (try file.stat(io)).size;
-    return try file_reader.readAllocAll(allocator, size);
+    return try file_reader.readAllocAll(allocator, file_len);
 }
 
 pub fn main(init: std.process.Init) !void {
