@@ -111,9 +111,33 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
+    const exe4 = b.addExecutable(.{
+        .name = "example-all",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("example/example-all.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "zregex", .module = zregex_mod },
+            },
+        }),
+    });
+    const exe5 = b.addExecutable(.{
+        .name = "zgrep-all",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("example/zgrep-example-all.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "zregex", .module = zregex_mod },
+            },
+        }),
+    });
     b.installArtifact(exe);
     b.installArtifact(exe2);
     b.installArtifact(exe3);
+    b.installArtifact(exe4);
+    b.installArtifact(exe5);
 
     // Tests.
     const test_filter = b.option([]const u8, "test-filter", "The target test to run.");

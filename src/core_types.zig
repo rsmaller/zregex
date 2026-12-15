@@ -12,14 +12,25 @@ pub const NameIDMap = struct {
     id_to_name_map: std.AutoHashMap(usize, []const u8),
     allocator: std.mem.Allocator,
     pub fn deinit(self: *@This()) void {
-        var iterator = self.id_to_name_map.iterator(); // Both maps use the same name heap allocations; only free names from one of them.
-        while (iterator.next()) |entry| {
-            self.allocator.free(entry.value_ptr.*); // Hashmap entries are pointers to the data, so type is *[]const u8, not []const u8.
-        }
-        self.name_to_id_map.deinit();
+        destroyNameMap(self.allocator, &self.name_to_id_map);
         self.id_to_name_map.deinit();
     }
 };
+
+/// Destroys a StringHashMap and assumes it owns the items it contains.
+/// Therefore, it frees the string keys contained in the map as well as
+/// the map itself.
+pub fn destroyNameMap(allocator: anytype, map: *std.StringHashMap(usize)) void {
+    var iter = map.iterator();
+    while (true) {
+        const item = iter.next();
+        if (item) |to_free| {
+            allocator.free(to_free.key_ptr.*);
+        }
+        else { break; }
+    }
+    map.deinit();
+}
 
 pub const ASTPrintOptions = extern struct {
     show_match_width: bool = false,
@@ -30,20 +41,33 @@ pub const Pattern = struct {
     map: NameIDMap,
     bytecode: []instruction_types.Instruction,
     allocator: std.mem.Allocator,
+    /// Grabs the first unanchored match in a file.
     pub fn matchFile(self: *const Pattern, allocator: anytype, file_reader: *std.Io.File.Reader) !?Match {
         const file_buf = try file_reader.interface.readAllocAll(allocator, try file_reader.getSize());
         defer allocator.free(file_buf);
         return try vm.match(allocator, self, file_buf);
     }
+    /// Grabs the first unanchored match in a string.
     pub fn match(self: *const Pattern, allocator: anytype, string: []const u8) !?Match {
         return try vm.match(allocator, self, string);
+    }
+    /// Returns every non-overlapping match in a string, matched from left to right.
+    pub fn matchAll(self: *const Pattern, allocator: anytype, string: []const u8) !?[]Match {
+        return try vm.matchAll(allocator, self, string);
+    }
+    /// Returns every non-overlapping match in a file, matched from left to right.
+    pub fn matchAllFile(self: *const Pattern, allocator: anytype, file_reader: *std.Io.File.Reader) !?[]Match {
+        const file_buf = try file_reader.interface.readAllocAll(allocator, try file_reader.getSize());
+        defer allocator.free(file_buf);
+        return try vm.matchAll(allocator, self, file_buf);
     }
     pub fn deinit(self: *@This()) void {
         if (self.ast) |*ast| {
             ast.deinit();
         }
+        self.map.deinit(); // Pattern owns the map from this instance and is responsible for freeing it.
         self.allocator.free(self.bytecode);
-        self.map.deinit();
+
     }
     pub fn nameToId(self: *const @This(), name: []const u8) ?usize {
         return self.map.name_to_id_map.get(name);

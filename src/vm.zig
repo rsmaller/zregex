@@ -107,3 +107,31 @@ pub fn match(allocator: anytype, pattern: *const core_types.Pattern, string: []c
     }
     return null;
 }
+
+pub fn matchAll(allocator: anytype, pattern: *const core_types.Pattern, string: []const u8) !?[]core_types.Match {
+    var result = try std.ArrayList(core_types.Match).initCapacity(allocator, 1);
+    defer result.deinit(allocator);
+    try ascii_assertion.assert_ascii_string(string);
+    var i: usize = 0;
+    const bytecode = pattern.bytecode;
+    var main_context = try matchContextStart(allocator, string, bytecode, &i);
+    defer main_context.deinit(allocator); // Should deinit the stack and the groups array.
+    var test_start_ptr: usize = 0;
+    while (test_start_ptr < string.len) : (test_start_ptr += 1) {
+        main_context.ip = i; // ensure to reset ip every time. ip index 0 should be the ALLOC_GROUPS() instruction, which is run only once at the start.
+        main_context.str_ptr = test_start_ptr;
+        main_context.current_group_ptr = null;
+        const current_match = try main_context.internalMatch(allocator, bytecode, string);
+        if (current_match) |success| { // check the match value for null
+            defer success.deinit(allocator);
+            const this_result = try matchIndexCorrelate(allocator, pattern, string, success);
+            try result.append(allocator, this_result);
+            test_start_ptr = main_context.str_ptr; // Skip past the current match to ensure no overlap.
+        }
+    }
+    if (result.items.len > 0) {
+        return try result.toOwnedSlice(allocator);
+    } else {
+        return null;
+    }
+}

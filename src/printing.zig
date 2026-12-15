@@ -208,6 +208,20 @@ pub fn printAST(out_interface: anytype, pattern: core_types.Pattern, options: co
     }
 }
 
+pub fn printNameMap(out_interface: anytype, pattern: core_types.Pattern) void {
+    const map = pattern.map;
+    var iter = map.name_to_id_map.keyIterator();
+    while (true) {
+        const item = iter.next();
+        if (item) |non_null_item| {
+            out_interface.print("{s} -> {d}\n", .{non_null_item.*, map.name_to_id_map.get(non_null_item.*).?}) catch |err| {
+                std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+            };
+        }
+        else { break; }
+    }
+}
+
 // Internals.
 fn printASTRecursive(out_interface: anytype, ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, group_id_stack: Stack(*ast_types.ASTNode), options: core_types.ASTPrintOptions, recursion_level: usize) !void {
     for (0..recursion_level) |_| {
@@ -393,5 +407,65 @@ fn printAtom(out_interface: anytype, leaf: ast_types.AtomNode) !void { // prints
         else => {
             try out_interface.print("LITERAL(item = {s}, negated = {})\n", .{ @tagName(leaf.atom), leaf.inverted });
         },
+    }
+}
+
+pub fn printTestMatch(out_interface: anytype, match: ?core_types.Match) void {
+    if (match) |_| {} else {
+        out_interface.print("<NULL>\n", .{})  catch |err| {
+            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        };
+        return;
+    }
+    const match_str = match.?.nameIndex("test");
+    if (match_str) |str| {
+        out_interface.print("Testing match name \"test\": \"{s}\"\n", .{str}) catch |err| {
+            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        };
+    } else {
+        out_interface.print("Testing match name \"test\": <NULL>\n", .{}) catch |err| {
+            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        };
+    }
+    const match_id_container = match.?.pattern_ptr.nameToId("test");
+    if (match_id_container) |id| {
+        out_interface.print("Testing id fetch from name \"test\": {d}\n", .{id}) catch |err| {
+            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        };
+    } else {
+        out_interface.print("Testing id fetch from name \"test\": <NULL>\n", .{}) catch |err| {
+            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        };
+    }
+}
+
+pub fn printMatch(out_interface: anytype, match: ?core_types.Match) void {
+    if (match) |_| {} else {
+        out_interface.print("<NULL>\n", .{})  catch |err| {
+            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        };
+        return;
+    }
+    for (match.?.groups, 0..) |item, id| {
+        out_interface.print("Group {d}", .{id}) catch |err| {
+            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        };
+        if (match.?.pattern_ptr.idToName(id)) |name| {
+            out_interface.print(" <{s}>", .{name}) catch |err| {
+                std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+            };
+        }
+        out_interface.print(": ", .{}) catch |err| {
+            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        };
+        if (item) |non_null_item| {
+            out_interface.print("\"{s}\"\n", .{non_null_item}) catch |err| {
+                std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+            };
+        } else {
+            out_interface.print("<NULL>\n", .{}) catch |err| {
+                std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+            };
+        }
     }
 }

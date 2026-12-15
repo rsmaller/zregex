@@ -383,11 +383,10 @@ pub const AnalyzedAST = struct { // User-facing AST returned.
     ast: *ASTNode,
     group_count: usize,
     group_id_stack: generic_data_structure_types.Stack(*ASTNode),
-    map: core_types.NameIDMap,
+    map: core_types.NameIDMap, // AST does not own this map.
     allocator: std.mem.Allocator, // The analyzed AST
     pub fn deinit(self: *@This()) void {
         self.ast.deinit(self.allocator); // For the sake of not bloating the namespace, and not exploding the size of the AST, each node does not contain its own allocator.
-        self.map.deinit();
         self.group_id_stack.deinit();
     }
 };

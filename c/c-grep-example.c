@@ -23,41 +23,16 @@ int main(int argc, char **argv) {
         printf("File not found!\n");
         return -1;
     }
-    Match *my_match = zregex_match_file(compiled_pattern, file);
+    MultiMatch *my_match = zregex_match_all_file(compiled_pattern, file);
     fclose(file);
-    if (my_match != NULL) {
-        const char *match_str = zregex_name_index(my_match, "test");
-        if (match_str != NULL) {
-            printf("Testing match name \"test\": \"%s\"\n", match_str);
-        } else {
-            printf("Testing match name \"test\": <NULL>\n");
-        }
-        const C_STYLE_OPTIONAL(size_t) match_id_container = zregex_name_to_id(compiled_pattern, "test");
-        if (match_id_container.present) {
-            printf("Testing id fetch from name \"test\": %zu\n", match_id_container.value);
-        } else {
-            printf("Testing id fetch from name \"test\": NULL\n");
-        }
-        for (size_t id=0; id<my_match->group_count; id++) {
-            printf("Group %zu", id);
-            const char *name = zregex_id_to_name(compiled_pattern, id);
-            if (name != NULL) {
-                printf(" <%s>", name);
-                zregex_destroy_name(name);
-            }
-            printf(": ");
-            const char *item = zregex_id_index(my_match, id);
-            if (item != NULL) {
-                printf("\"%s\"\n", item);
-            } else {
-                printf("<NULL>\n");
-            }
-        }
+    for (size_t i=0; i<my_match->len; i++) {
+        zregex_print_match(my_match->matches[i]);
     }
+
 
     // All defer statements down here!
     if (my_match != NULL) {
-        zregex_destroy_match(my_match);
+        zregex_destroy_multi_match(my_match);
     }
     zregex_destroy_pattern(compiled_pattern);
 }

@@ -16,8 +16,27 @@ pub fn printAST(out_interface: anytype, pattern: Pattern, options: ASTPrintOptio
     printing.printAST(out_interface, pattern, options);
 }
 
+pub fn printNameMap(out_interface: anytype, pattern: Pattern) void {
+    printing.printNameMap(out_interface, pattern);
+}
+
 pub fn printBytecode(out_interface: anytype, pattern: Pattern) void {
     printing.printBytecode(out_interface, pattern);
+}
+
+pub fn printMatch(out_interface: anytype, match: ?Match) void {
+    printing.printMatch(out_interface, match);
+}
+
+pub fn printTestMatch(out_interface: anytype, match: ?Match) void {
+    printing.printTestMatch(out_interface, match);
+}
+
+pub fn deinitMatches(allocator: anytype, matches: []Match) void {
+    for (matches) |*match| {
+        match.deinit();
+    }
+    allocator.free(matches);
 }
 
 pub fn compile(allocator: anytype, str_to_parse: []const u8) !Pattern {

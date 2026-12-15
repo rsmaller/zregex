@@ -19,7 +19,7 @@ pub fn analyze(allocator: anytype, ast: *ast_types.ASTNode) !ast_types.AnalyzedA
     var mapping = try mapNames(allocator, ast);
     errdefer {
         mapping.id_to_name_map.deinit();
-        destroyNameMap(allocator, &mapping.name_to_id_map); // name map owns name string allocations; therefore, it frees them.
+        core_types.destroyNameMap(allocator, &mapping.name_to_id_map); // name map owns name string allocations; therefore, it frees them.
     }
     try genericASTAnalyze(ast, mapping, group_stack_by_id); // Analysis tree-walks split from trimming to simplify debugging; may be merged at a later date.
     var initial_grp_stack: Stack(usize) = try Stack(usize).init(allocator);
@@ -37,24 +37,9 @@ pub fn analyze(allocator: anytype, ast: *ast_types.ASTNode) !ast_types.AnalyzedA
     };
 }
 
-/// Destroys a StringHashMap and assumes it owns the items it contains.
-/// Therefore, it frees the string keys contained in the map as well as
-/// the map itself.
-fn destroyNameMap(allocator: anytype, map: *std.StringHashMap(usize)) void {
-    var iter = map.iterator();
-    while (true) {
-        const item = iter.next();
-        if (item) |to_free| {
-            allocator.free(to_free.key_ptr.*);
-        }
-        else { break; }
-    }
-    map.deinit();
-}
-
 fn mapNames(allocator: anytype, ast: *ast_types.ASTNode) !core_types.NameIDMap {
     var name_to_id_map = std.StringHashMap(usize).init(allocator);
-    errdefer destroyNameMap(allocator, &name_to_id_map);
+    errdefer core_types.destroyNameMap(allocator, &name_to_id_map);
     var id_to_name_map = std.AutoHashMap(usize, []const u8).init(allocator);
     errdefer id_to_name_map.deinit();
     try mapNamesRecursive(allocator, &name_to_id_map, &id_to_name_map, ast);

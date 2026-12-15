@@ -32,33 +32,7 @@ pub fn main(init: std.process.Init) !void {
             cabi.zregex_destroy_match(my_match);
         }
     }
-    if (my_match) |match| {
-        const match_str = cabi.zregex_name_index(match, "test");
-        if (match_str) |str| {
-            try stdout.print("Testing match name \"test\": \"{s}\"\n", .{str});
-        } else {
-            try stdout.print("Testing match name \"test\": <NULL>\n", .{});
-        }
-        const match_id_container = cabi.zregex_name_to_id(compiled_pattern, "test");
-        if (match_id_container.present) {
-            try stdout.print("Testing id fetch from name \"test\": {d}\n", .{match_id_container.value});
-        } else {
-            try stdout.print("Testing id fetch from name \"test\": <NULL>\n", .{});
-        }
-        for (0..match.*.group_count) |id| {
-            try stdout.print("Group {d}", .{id});
-            if (cabi.zregex_id_to_name(compiled_pattern, id)) |name| {
-                try stdout.print(" <{s}>", .{name});
-                cabi.zregex_destroy_name(name);
-            }
-            try stdout.print(": ", .{});
-            const item = cabi.zregex_id_index(match, id);
-            if (item) |non_null_item| {
-                try stdout.print("\"{s}\"\n", .{non_null_item});
-            } else {
-                try stdout.print("<NULL>\n", .{});
-            }
-        }
-    }
+    cabi.zregex_print_test_match(my_match);
+    cabi.zregex_print_match(my_match);
     try stdout.flush(); // Don't forget to flush!
 }

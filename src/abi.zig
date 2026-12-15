@@ -53,8 +53,93 @@ pub const Match = extern struct { // CABI-compatible reconstruction of zregex ma
     groups: [*]?[*:0]const u8,
     pattern_ptr: PatternHandle,
     group_count: usize,
+    pub fn nameIndex(self: *const @This(), name: []const u8) ?[*:0]const u8 {
+        if (@as(*zregex.Pattern, @ptrCast(@alignCast(self.pattern_ptr))).nameToId(name)) |id| {
+            return self.groups[id];
+        }
+        return null;
+    }
+    pub fn idIndex(self: *const @This(), id: usize) ?[*:0]const u8 {
+        return self.groups[id];
+    }
 };
 
+pub const MultiMatch = extern struct {
+    matches: [*]*Match,
+    len: usize,
+};
+
+// Internal functions.
+fn to_c_match(match_item: ?zregex.Match, pat: *zregex.Pattern) ?*Match {
+    if (match_item) |_| {} else {
+        return null;
+    }
+    const allocation = allocator.create(Match) catch {
+        return null;
+    };
+    const grp_alloc = allocator.alloc(?[*:0]const u8, match_item.?.groups.len) catch {
+        allocator.destroy(allocation);
+        return null;
+    };
+    const grp_ptr: [*]?[*:0]const u8 = @ptrCast(grp_alloc.ptr); // Re-slice into c-ready string slices.
+    for (match_item.?.groups, 0..) |grp, i| {
+        grp_ptr[i] = @ptrCast(grp); // Reuse groups allocated in VM.
+    }
+    allocator.free(match_item.?.groups); // Don't deinit(); reuse the groups.
+    allocation.* = Match{ .groups = grp_ptr, .group_count = match_item.?.groups.len, .pattern_ptr = @ptrCast(pat) };
+    return allocation;
+}
+
+fn to_c_multi_match(match_container: ?[]zregex.Match, pat: *zregex.Pattern) ?*MultiMatch {
+    if (match_container) |_| {} else {
+        return null;
+    }
+    const new_arr: [*]*Match = (allocator.alloc(*Match, match_container.?.len) catch {
+        return null;
+    }).ptr;
+    for (match_container.?, 0..) |match, i| {
+        const item = to_c_match(match, pat);
+        if (item) |_| {} else {
+            for (0..i) |j| {
+                zregex_destroy_match(new_arr[j]);
+            }
+            allocator.free(new_arr[0..match_container.?.len]);
+            return null;
+        }
+        new_arr[i] = item.?;
+    }
+    const allocation = allocator.create(MultiMatch) catch {
+        for (new_arr, 0..match_container.?.len) |item, _| {
+            zregex_destroy_match(item);
+        }
+        allocator.free(new_arr[0..match_container.?.len]);
+        return null;
+    };
+    allocation.* = .{ .len = match_container.?.len, .matches = new_arr};
+    return allocation;
+}
+
+/// Only here as an internal tool for printing diagnostics across the ABI.
+fn zregex_print(comptime fmt: []const u8, args: anytype) void {
+    if (io_ref) |io| {
+        io.print(fmt, args) catch {};
+    } else {
+        @panic("Null I/O reference cannot be accessed for printing. Please ensure library has been properly initialized!");
+    }
+}
+
+fn c_file_to_str(file: *c_headers.FILE) ![]const u8 {
+    var string_builder: std.ArrayList(u8) = try std.ArrayList(u8).initCapacity(allocator, 8);
+    defer string_builder.deinit(allocator);
+    while (c_headers.feof(file) == 0) {
+        var buf: [1024]u8 = @splat(0);
+        const read: usize = c_headers.fread(&buf, 1, 1023, file);
+        try string_builder.appendSlice(allocator, buf[0..read]);
+    }
+    return string_builder.toOwnedSlice(allocator);
+}
+
+// Exported functions.
 pub export fn zregex_init_zig(io_handle: *std.Io.Writer) callconv(.c) void { // Hooks into IO for zig files; C IO handle to be determined.
     io_ref = .{.zig = .{ .io = io_handle } };
 }
@@ -75,16 +160,6 @@ pub export fn zregex_print_test() callconv(.c) void {
     }
 }
 
-/// Only here as an internal tool for printing diagnostics across the ABI.
-fn zregex_print(comptime fmt: []const u8, args: anytype) void {
-    if (io_ref) |io| {
-        io.print(fmt, args) catch {};
-    } else {
-        @panic("Null I/O reference cannot be accessed for printing. Please ensure library has been properly initialized!");
-    }
-}
-
-
 pub export fn zregex_print_bytecode(pattern_handle: PatternHandle) callconv(.c) void {
     const internal: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
     if (io_ref) |io| {
@@ -100,6 +175,74 @@ pub export fn zregex_print_ast(pattern_handle: PatternHandle, options: zregex.AS
         zregex.printAST(io, internal.*, options);
     } else {
         @panic("Null I/O reference cannot be accessed for printing. Please ensure library has been properly initialized!");
+    }
+}
+
+pub export fn zregex_print_test_match(match: ?*Match) callconv(.c) void {
+    var io: ZigCIO = undefined;
+    if (io_ref) |non_null_io| {
+        io = non_null_io;
+    } else {
+        @panic("Null I/O reference cannot be accessed for printing. Please ensure library has been properly initialized!");
+    }
+    const match_str = match.?.nameIndex("test");
+    if (match_str) |str| {
+        io.print("Testing match name \"test\": \"{s}\"\n", .{str}) catch |err| {
+            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        };
+    } else {
+        io.print("Testing match name \"test\": <NULL>\n", .{}) catch |err| {
+            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        };
+    }
+    const internal: *zregex.Pattern = @ptrCast(@alignCast(match.?.pattern_ptr));
+    const match_id_container = internal.nameToId("test");
+    if (match_id_container) |id| {
+        io.print("Testing id fetch from name \"test\": {d}\n", .{id}) catch |err| {
+            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        };
+    } else {
+        io.print("Testing id fetch from name \"test\": <NULL>\n", .{}) catch |err| {
+            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        };
+    }
+}
+
+pub export fn zregex_print_match(match: ?*Match) callconv(.c) void {
+    var io: ZigCIO = undefined;
+    if (io_ref) |non_null_io| {
+        io = non_null_io;
+    } else {
+        @panic("Null I/O reference cannot be accessed for printing. Please ensure library has been properly initialized!");
+    }
+    if (match) |_| {} else {
+        io.print("<NULL>\n", .{})  catch |err| {
+            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        };
+        return;
+    }
+    const internal: *zregex.Pattern = @ptrCast(@alignCast(match.?.pattern_ptr));
+    for (match.?.groups, 0..match.?.group_count) |item, id| {
+        io.print("Group {d}", .{id}) catch |err| {
+            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        };
+        if (internal.idToName(id)) |name| {
+            io.print(" <{s}>", .{name}) catch |err| {
+                std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+            };
+        }
+        io.print(": ", .{}) catch |err| {
+            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        };
+        if (item) |non_null_item| {
+            io.print("\"{s}\"\n", .{non_null_item}) catch |err| {
+                std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+            };
+        } else {
+            io.print("<NULL>\n", .{}) catch |err| {
+                std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+            };
+        }
     }
 }
 
@@ -125,62 +268,44 @@ pub export fn zregex_destroy_pattern(pattern_handle: PatternHandle) callconv(.c)
 pub export fn zregex_match(pattern_handle: PatternHandle, string: [*:0]u8) callconv(.c) ?*Match {
     const pat: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
     const str = std.mem.span(string);
-    const match_item = pat.match(allocator, str) catch {
+    const match_item: ?zregex.Match = pat.match(allocator, str) catch {
         return null;
     };
-    if (match_item) |_| {} else {
-        return null;
-    }
-    const allocation = allocator.create(Match) catch {
+    return to_c_match(match_item, pat);
+}
+
+pub export fn zregex_match_all(pattern_handle: PatternHandle, string: [*:0]u8) callconv(.c) ?*MultiMatch {
+    const pat: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
+    const str = std.mem.span(string);
+    const match_container: ?[]zregex.Match = pat.matchAll(allocator, str) catch {
         return null;
     };
-    const grp_alloc = allocator.alloc(?[*:0]const u8, match_item.?.groups.len) catch {
-        allocator.destroy(allocation);
-        return null;
-    };
-    const grp_ptr: [*]?[*:0]const u8 = @ptrCast(grp_alloc.ptr);
-    for (match_item.?.groups, 0..) |grp, i| {
-        grp_ptr[i] = @ptrCast(grp); // Reuse groups allocated in VM.
-    }
-    allocator.free(match_item.?.groups); // Don't deinit(); reuse the groups.
-    allocation.* = Match{ .groups = grp_ptr, .group_count = match_item.?.groups.len, .pattern_ptr = @ptrCast(pat) };
-    return allocation;
+    defer allocator.free(match_container.?);
+    return to_c_multi_match(match_container, pat);
 }
 
 pub export fn zregex_match_file(pattern_handle: PatternHandle, file: *c_headers.FILE) callconv(.c) ?*Match {
     const pat: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
-    var string_builder: std.ArrayList(u8) = std.ArrayList(u8).initCapacity(allocator, 8) catch {
+    const str = c_file_to_str(file) catch {
         return null;
     };
-    defer string_builder.deinit(allocator);
-    while (c_headers.feof(file) == 0) {
-        var buf: [1024]u8 = @splat(0);
-        const read: usize = c_headers.fread(&buf, 1, 1023, file);
-        string_builder.appendSlice(allocator, buf[0..read]) catch {
-            return null;
-        };
-    }
-    const str = string_builder.items;
+    defer allocator.free(str);
     const match_item = pat.match(allocator, str) catch {
         return null;
     };
-    if (match_item) |_| {} else {
-        return null;
-    }
-    const allocation = allocator.create(Match) catch {
-        return null;
-    };
-    const grp_alloc = allocator.alloc(?[*:0]const u8, match_item.?.groups.len) catch {
-        allocator.destroy(allocation);
+    return to_c_match(match_item, pat);
+}
+
+pub export fn zregex_match_all_file(pattern_handle: PatternHandle, file: *c_headers.FILE) callconv(.c) ?*MultiMatch {
+    const pat: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
+    const str = c_file_to_str(file) catch {
         return null;
     };
-    const grp_ptr: [*]?[*:0]const u8 = @ptrCast(grp_alloc.ptr);
-    for (match_item.?.groups, 0..) |grp, i| {
-        grp_ptr[i] = @ptrCast(grp); // Reuse groups allocated in VM.
-    }
-    allocator.free(match_item.?.groups); // Don't deinit(); reuse the groups.
-    allocation.* = Match{ .groups = grp_ptr, .group_count = match_item.?.groups.len, .pattern_ptr = @ptrCast(pat) };
-    return allocation;
+    const match_container: ?[]zregex.Match = pat.matchAll(allocator, str) catch {
+        return null;
+    };
+    defer allocator.free(match_container.?);
+    return to_c_multi_match(match_container, pat);
 }
 
 pub export fn zregex_name_index(match_handle: *Match, name: [*:0]const u8) callconv(.c) ?[*:0]const u8 {
@@ -237,4 +362,10 @@ pub export fn zregex_destroy_match(match_handle: *Match) callconv(.c) void {
     }
     allocator.free(match_handle.groups[0..match_handle.group_count]);
     allocator.destroy(match_handle);
+}
+
+pub export fn zregex_destroy_multi_match(multi_match_handle: *MultiMatch) void {
+    for (0..multi_match_handle.len) |i| {
+        zregex_destroy_match(multi_match_handle.matches[i]);
+    }
 }
