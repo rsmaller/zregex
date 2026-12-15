@@ -34,10 +34,13 @@ current_subroutine_ptr: ?usize,
 recursion_depth: usize,
 groups: []Stack(IntermediateMatchGroup),
 string: []const u8,
+auto_skip_char: ?u8,
+auto_skip_str: ?[]const u8,
 
 
 // PUBLIC MEMBER FUNCTIONS
-pub fn init(allocator: anytype, string: []const u8, groups: []Stack(IntermediateMatchGroup), start_ptr: usize) !@This() {
+pub fn init(allocator: anytype, string: []const u8, groups: []Stack(IntermediateMatchGroup), start_ptr: usize, auto_skip_char: ?u8,
+    auto_skip_str: ?[]const u8,) !@This() {
     return .{
         .stack = try MainStack.init(allocator),
         .ip = 0,
@@ -51,6 +54,8 @@ pub fn init(allocator: anytype, string: []const u8, groups: []Stack(Intermediate
         .recursion_depth = 0,
         .groups = groups,
         .string = string,
+        .auto_skip_char = auto_skip_char,
+        .auto_skip_str = auto_skip_str,
     };
 }
 
@@ -89,7 +94,7 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
         }
         self.jmp_queued = false;
         switch (bytecode[self.ip]) {
-            .allocate_groups, .header_start, .header_end => { // This should only be done once per higher-level call to the VM, at bytecode index 0.
+            .allocate_groups, .header_start, .auto_skip_str, .header_end => { // This should only be done once per higher-level call to the VM, at bytecode index 0.
                 return core_types.MatchError.BadHeaderScan;
             },
             .subroutine => |subrout| {

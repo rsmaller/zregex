@@ -21,6 +21,7 @@ pub const Instruction = union(enum) {
     allocate_groups: struct {
         size: usize,
     },
+    auto_skip_str: []const u8,
     header_end: void,
     split: struct {
         left: usize,

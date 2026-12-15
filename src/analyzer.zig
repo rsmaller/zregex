@@ -12,27 +12,29 @@ const ast_optimization_unroll: usize = if (zregex_build_options.repunroll) |rep|
 /// Generic lib-facing function that analyzes an AST and returns a decorated version of that AST.
 pub fn analyze(allocator: anytype, ast: *ast_types.ASTNode) !ast_types.AnalyzedAST {
     var current_grp_id: usize = 1;
-    var group_stack_by_id = try Stack(*ast_types.ASTNode).init(allocator);
-    try group_stack_by_id.push(ast); // Index 0 must be the main match.
-    errdefer group_stack_by_id.deinit();
-    try setASTGroupIDs(ast, &current_grp_id, &group_stack_by_id);
+    var group_ast_stack = try Stack(*ast_types.ASTNode).init(allocator); // Stack of group AST nodes with IDs; allows subroutines to determine if they are recursive and so on.
+    try group_ast_stack.push(ast); // Index 0 must be the main match.
+    errdefer group_ast_stack.deinit();
+    try setASTGroupIDs(ast, &current_grp_id, &group_ast_stack);
     var mapping = try mapNames(allocator, ast);
     errdefer {
         mapping.id_to_name_map.deinit();
         core_types.destroyNameMap(allocator, &mapping.name_to_id_map); // name map owns name string allocations; therefore, it frees them.
     }
-    try genericASTAnalyze(ast, mapping, group_stack_by_id); // Analysis tree-walks split from trimming to simplify debugging; may be merged at a later date.
-    var initial_grp_stack: Stack(usize) = try Stack(usize).init(allocator);
+    try genericASTAnalyze(ast, mapping, group_ast_stack); // Analysis tree-walks split from trimming to simplify debugging; may be merged at a later date.
+    var initial_grp_stack: Stack(usize) = try Stack(usize).init(allocator); // Callstack for recursion resolution.
     defer initial_grp_stack.deinit();
-    try resolveASTRecursion(ast, mapping, initial_grp_stack, group_stack_by_id, null);
+    try resolveASTRecursion(ast, mapping, initial_grp_stack, group_ast_stack, null);
     try trimASTGeneric(allocator, ast);
     try trimASTConcatenations(allocator, ast);
     try groupIDAnalyze(ast, current_grp_id, mapping);
+    const prefix = try fetchPrefix(allocator, ast, mapping, group_ast_stack);
     return ast_types.AnalyzedAST{
         .ast = ast,
         .map = mapping,
+        .prefix = prefix,
         .group_count = current_grp_id,
-        .group_id_stack = group_stack_by_id,
+        .group_ast_stack = group_ast_stack,
         .allocator = allocator,
     };
 }
@@ -644,5 +646,99 @@ fn trimASTGeneric(allocator: anytype, ast: *ast_types.ASTNode) !void {
         else => {
             return;
         },
+    }
+}
+
+fn isTrueLiteral(ast: *ast_types.ASTNode) bool {
+    return std.meta.activeTag(ast.*) == .atom and std.meta.activeTag(ast.atom.atom) == .true_literal;
+}
+
+/// True literal prefixes can only be optimized on unrolled repetitions!
+fn canContainTrueLiteralStart(ast: *ast_types.ASTNode) bool {
+    switch (ast.*) {
+        .atom => |atom| {
+            switch(atom.atom) {
+                .true_literal => {
+                    return true;
+                },
+                else => {
+                    return false;
+                },
+            }
+        },
+        .concatenation => {
+            return true;
+        },
+        .group => |grp| {
+            switch (grp.type) {
+                .non_capturing => |type2| {
+                    switch (type2) {
+                        .generic, .atomic => {
+                            return !grp.negated;
+                        },
+                        else => {
+                            return false;
+                        }
+                    }
+                },
+                .capturing => {
+                    return !grp.negated;
+                }
+            }
+        },
+        .subroutine => |subrout| {
+            return !subrout.recursive;
+        },
+        else => {
+            return false;
+        }
+    }
+}
+
+fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, group_ast_stack: Stack(*ast_types.ASTNode)) !void {
+    if (canContainTrueLiteralStart(ast)) {
+        switch (ast.*) {
+            .atom => |atom| {
+                switch(atom.atom) {
+                    .true_literal => |lit| {
+                        try string_builder.append(allocator, lit);
+                    },
+                    else => {},
+                }
+            },
+            .concatenation => |concat| {
+                for (concat.parts) |item| {
+                    if (isTrueLiteral(item)) {
+                        try string_builder.append(allocator, item.atom.atom.true_literal);
+                    } else if (canContainTrueLiteralStart(item)) {
+                        try traverseASTForPrefix(allocator, string_builder, item, mapping, group_ast_stack);
+                    } else {
+                        break;
+                    }
+                }
+            },
+            .group => |grp| {
+                try traverseASTForPrefix(allocator, string_builder, grp.expr, mapping, group_ast_stack);
+            },
+            .subroutine => |subrout| {
+                const id: usize = switch(subrout.data) {
+                    .id => |sw_id| sw_id,
+                    .name => |name| mapping.name_to_id_map.get(name) orelse return core_types.AnalysisError.InvalidGroupName,
+                };
+                try traverseASTForPrefix(allocator, string_builder, try group_ast_stack.fetchAtIndex(id), mapping, group_ast_stack);
+            },
+            else => {}
+        }
+    }
+}
+
+fn fetchPrefix(allocator: anytype, ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, group_ast_stack: Stack(*ast_types.ASTNode)) !?[]const u8 {
+    var string_builder = try std.ArrayList(u8).initCapacity(allocator, 1);
+    errdefer string_builder.deinit(allocator);
+    try traverseASTForPrefix(allocator, &string_builder, ast, mapping, group_ast_stack);
+    if (string_builder.items.len > 0) {
+        return try string_builder.toOwnedSlice(allocator);
+    } else {
+        return null;
     }
 }

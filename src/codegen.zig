@@ -19,6 +19,11 @@ pub fn emit(allocator: anytype, analyzed_ast: ast_types.AnalyzedAST) ![]instruct
     defer instructions.deinit(allocator);
     var instruction_index: usize = 0;
     _ = try emitInstruction(allocator, &instructions, &fixups, .{ .permit_fixups = false }, .header_start, &instruction_index);
+
+    if (analyzed_ast.prefix) |pref| {
+        const dupe_pref = try allocator.dupe(u8, pref);
+        _ = try emitInstruction(allocator, &instructions, &fixups, .{ .permit_fixups = false }, .{.auto_skip_str = dupe_pref}, &instruction_index);
+    }
     _ = try emitInstruction(allocator, &instructions, &fixups, .{ .permit_fixups = false }, .{ .allocate_groups = .{ .size = group_count } }, &instruction_index); // always allocate array for match groups first.
     _ = try emitInstruction(allocator, &instructions, &fixups, .{ .permit_fixups = false }, .header_end, &instruction_index);
     _ = try emitInstruction(allocator, &instructions, &fixups, .{ .permit_fixups = false }, .{ .capture_start = 0 }, &instruction_index);
@@ -198,7 +203,7 @@ fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions
                             try emitLabel(allocator, labels, instruction_ptr);
                             _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, .atomic_end, instruction_ptr);
                         },
-                        .true_literal => {
+                        .generic => {
                             try emitRecursive(allocator, labels, instructions, fixups, grp.expr, head_ptr, instruction_ptr, recursion_level + 1);
                         },
                         .lookahead => {

@@ -42,6 +42,11 @@ pub fn printBytecode(out_interface: anytype, pattern: core_types.Pattern) void {
                     std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
                 };
             },
+            .auto_skip_str => |str| {
+                out_interface.print("AUTO_SKIP_STRING({s})\n", .{str}) catch |err| {
+                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+                };
+            },
             .split => |spl| {
                 out_interface.print("SPLIT({d}, {d})\n", .{ spl.left, spl.right }) catch |err| {
                     std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
@@ -198,7 +203,7 @@ fn printBinary(out_interface: anytype, binval: anytype, options: struct { show_l
 
 pub fn printAST(out_interface: anytype, pattern: core_types.Pattern, options: core_types.ASTPrintOptions) void {
     if (pattern.ast) |ast| {
-        printASTRecursive(out_interface, ast.ast, ast.map, ast.group_id_stack, options, 0) catch |err| {
+        printASTRecursive(out_interface, ast.ast, ast.map, ast.group_ast_stack, options, 0) catch |err| {
             std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
         };
     } else {

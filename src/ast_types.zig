@@ -29,10 +29,10 @@ pub const GroupNode = struct {
     name: ?[]const u8, // Not nested in GroupNode for simplicity.
     type: union(enum) { 
         capturing: union(enum) {
-            true_literal,
+            generic,
         }, 
         non_capturing: union(enum) {
-            true_literal: void,
+            generic: void,
             atomic: void,
             lookahead: void,
             lookbehind: usize,
@@ -387,11 +387,15 @@ pub const ASTNode = union(enum) {
 pub const AnalyzedAST = struct { // User-facing AST returned.
     ast: *ASTNode,
     group_count: usize,
-    group_id_stack: generic_data_structure_types.Stack(*ASTNode),
+    group_ast_stack: generic_data_structure_types.Stack(*ASTNode),
+    prefix: ?[]const u8,
     map: core_types.NameIDMap, // AST does not own this map.
     allocator: std.mem.Allocator, // The analyzed AST
     pub fn deinit(self: *@This()) void {
         self.ast.deinit(self.allocator); // For the sake of not bloating the namespace, and not exploding the size of the AST, each node does not contain its own allocator.
-        self.group_id_stack.deinit();
+        self.group_ast_stack.deinit();
+        if (self.prefix) |pref| {
+            self.allocator.free(pref);
+        }
     }
 };

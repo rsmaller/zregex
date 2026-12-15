@@ -45,6 +45,8 @@ pub fn matchIndexCorrelate(allocator: anytype, pattern: *const core_types.Patter
 fn matchContextStart(allocator: anytype, string: []const u8, bytecode: []instruction_types.Instruction, i: *usize) !VMExecutionContext {
     i.* = 0;
     var group_alloc: ?[]Stack(vm_execution_types.IntermediateMatchGroup) = null;
+    var auto_skip_char: ?u8 = null;
+    var auto_skip_str: ?[]const u8 = null;
     errdefer {
         if (group_alloc) |_| {
             allocator.free(group_alloc.?);
@@ -60,6 +62,12 @@ fn matchContextStart(allocator: anytype, string: []const u8, bytecode: []instruc
     }
     while (i.* < bytecode.len) : (i.* += 1) {
         switch (bytecode[i.*]) {
+            .auto_skip_str => |str| { // Reuses string allocation from bytecode. Bytecode owns string allocation and is responsible for freeing it.
+                if (str.len > 1) { // Don't do string comparison if unnecessary.
+                    auto_skip_str = str;
+                }
+                auto_skip_char = str[0];
+            },
             .allocate_groups => |alloc_instr| {
                 if (group_alloc) |_| {
                     return core_types.MatchError.DuplicateGroupAllocation;
@@ -84,7 +92,7 @@ fn matchContextStart(allocator: anytype, string: []const u8, bytecode: []instruc
     }
     const result = try VMExecutionContext.init(allocator, string, group_alloc orelse {
         return core_types.MatchError.NoGroupAllocation;
-    }, 0);
+    }, 0, auto_skip_char, auto_skip_str);
     return result;
 }
 
@@ -99,6 +107,22 @@ pub fn match(allocator: anytype, pattern: *const core_types.Pattern, string: []c
         main_context.ip = i; // ensure to reset ip every time. ip index 0 should be the ALLOC_GROUPS() instruction, which is run only once at the start.
         main_context.str_ptr = test_start_ptr;
         main_context.current_group_ptr = null;
+        if (main_context.auto_skip_char) |char| {
+            if (string[test_start_ptr] != char) {
+                continue;
+            }
+        }
+        if (main_context.auto_skip_str) |str| {
+            if (
+                    string.len - test_start_ptr < str.len
+                or !std.mem.eql(
+                    u8,
+                    string[test_start_ptr..test_start_ptr+str.len],
+                    str[0..]
+            )) {
+                continue;
+            }
+        }
         const current_match = try main_context.internalMatch(allocator, bytecode, string);
         if (current_match) |success| { // check the match value for null
             defer success.deinit(allocator);
@@ -121,6 +145,20 @@ pub fn matchAll(allocator: anytype, pattern: *const core_types.Pattern, string: 
         main_context.ip = i; // ensure to reset ip every time. ip index 0 should be the ALLOC_GROUPS() instruction, which is run only once at the start.
         main_context.str_ptr = test_start_ptr;
         main_context.current_group_ptr = null;
+        if (main_context.auto_skip_char) |char| {
+            if (string[test_start_ptr] != char) {
+                continue;
+            }
+        }
+        if (main_context.auto_skip_str) |str| {
+            if (!std.mem.eql(
+                u8,
+                string[test_start_ptr..test_start_ptr+str.len],
+                str[0..]
+            )) {
+                continue;
+            }
+        }
         const current_match = try main_context.internalMatch(allocator, bytecode, string);
         if (current_match) |success| { // check the match value for null
             defer success.deinit(allocator);

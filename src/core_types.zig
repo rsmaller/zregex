@@ -66,6 +66,14 @@ pub const Pattern = struct {
             ast.deinit();
         }
         self.map.deinit(); // Pattern owns the map from this instance and is responsible for freeing it.
+        for (self.bytecode) |instruction| {
+            switch (instruction) {
+                .auto_skip_str => |str| {
+                    self.allocator.free(str);
+                },
+                else => {}
+            }
+        }
         self.allocator.free(self.bytecode);
 
     }
