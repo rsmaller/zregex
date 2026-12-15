@@ -51,7 +51,7 @@ fn parseExpr(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
             try result_list.append(allocator, try ASTNode.create(allocator, .epsilon));
             break;
         }
-        try result_list.append(allocator, try parseTerm(allocator, scanner)); // Handle generic terms in alternation not caught by edge cases.
+        try result_list.append(allocator, try parseTerm(allocator, scanner)); // Handle true_literal terms in alternation not caught by edge cases.
     }
     // -------------------
     
@@ -168,7 +168,7 @@ fn parseGroupExpr(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
             const name = try allocator.dupe(u8, try scanner.scanBracketDelimitedGroupName());
             errdefer allocator.free(name);
             const expr = try parseExpr(allocator, scanner);
-            result.* = .{ .group = .{ .expr = expr, .name = name, .id = 0, .type = .{ .capturing = .generic }, .negated = false } };
+            result.* = .{ .group = .{ .expr = expr, .name = name, .id = 0, .type = .{ .capturing = .true_literal }, .negated = false } };
         } else if (scanner.scanHasCharacter('=')) {
             const expr = try parseExpr(allocator, scanner);
             result.* = .{ .group = .{ .expr = expr, .name = null, .id = 0, .type = .{ .non_capturing = .lookahead }, .negated = false } };
@@ -177,7 +177,7 @@ fn parseGroupExpr(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
             result.* = .{ .group = .{ .expr = expr, .name = null, .id = 0, .type = .{ .non_capturing = .lookahead }, .negated = true } };
         } else if (scanner.scanHasCharacter(':')) {
             const expr = try parseExpr(allocator, scanner);
-            result.* = .{ .group = .{ .expr = expr, .name = null, .id = 0, .type = .{ .non_capturing = .generic }, .negated = false } };
+            result.* = .{ .group = .{ .expr = expr, .name = null, .id = 0, .type = .{ .non_capturing = .true_literal }, .negated = false } };
         } else if (scanner.scanHasCharacter('>')) {
             const expr = try parseExpr(allocator, scanner);
             result.* = .{ .group = .{ .expr = expr, .name = null, .id = 0, .type = .{ .non_capturing = .atomic }, .negated = false } };
@@ -193,7 +193,7 @@ fn parseGroupExpr(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
         }
     } else { // If the group found is not marked with ?, parse as normal group.
         const expr = try parseExpr(allocator, scanner);
-        result.* = .{ .group = .{ .expr = expr, .name = null, .id = 0, .type = .{ .capturing = .generic }, .negated = false } };
+        result.* = .{ .group = .{ .expr = expr, .name = null, .id = 0, .type = .{ .capturing = .true_literal }, .negated = false } };
     }
     if (!scanner.scanSeeCharacter(')')) {
         return core_types.ParsingError.EndOfString;
@@ -370,12 +370,12 @@ fn parseAtom(allocator: anytype, scanner: *ScanContext, char_to_set: u8, metacha
                     return core_types.ParsingError.TokenNotFound;
                 },
                 else => {
-                    atom_result = .{ .atom = .{ .generic = char_to_set }, .inverted = false };
+                    atom_result = .{ .atom = .{ .true_literal = char_to_set }, .inverted = false };
                 },
             }
         },
         false => {
-            atom_result = .{ .atom = .{ .generic = char_to_set }, .inverted = false };
+            atom_result = .{ .atom = .{ .true_literal = char_to_set }, .inverted = false };
         },
     }
     const result = try allocator.create(ASTNode);

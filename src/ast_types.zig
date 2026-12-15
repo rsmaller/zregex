@@ -29,10 +29,10 @@ pub const GroupNode = struct {
     name: ?[]const u8, // Not nested in GroupNode for simplicity.
     type: union(enum) { 
         capturing: union(enum) {
-            generic,
+            true_literal,
         }, 
         non_capturing: union(enum) {
-            generic: void,
+            true_literal: void,
             atomic: void,
             lookahead: void,
             lookbehind: usize,
@@ -70,7 +70,7 @@ pub const GroupNode = struct {
 
 pub const AtomNode = struct {
     atom: union(enum) {
-        generic: u8,
+        true_literal: u8,
         backref_id: usize,
         backref_name: []const u8,
         digit: void,
@@ -91,8 +91,8 @@ pub const AtomNode = struct {
             return false;
         }
         switch (self.atom) {
-            .generic => |chr| {
-                if (chr != other.atom.generic) {
+            .true_literal => |chr| {
+                if (chr != other.atom.true_literal) {
                     return false;
                 }
             },

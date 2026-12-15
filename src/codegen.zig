@@ -85,8 +85,8 @@ fn emitInstruction(allocator: anytype, instructions: *std.ArrayList(instruction_
     return index_ptr.* - 1;
 }
 
-fn ToLiteralInstruction(leaf: ast_types.AtomNode) !instruction_types.LiteralInstruction {
-    var ret: instruction_types.LiteralInstruction = undefined;
+fn ToLiteralInstruction(leaf: ast_types.AtomNode) !instruction_types.AtomInstruction {
+    var ret: instruction_types.AtomInstruction = undefined;
     ret.inverted = leaf.inverted;
     switch (leaf.atom) {
         .any => {
@@ -98,8 +98,8 @@ fn ToLiteralInstruction(leaf: ast_types.AtomNode) !instruction_types.LiteralInst
         .end_anchor => {
             ret.data = .end_anchor;
         },
-        .generic => |character| {
-            ret.data = .{ .generic = character };
+        .true_literal => |character| {
+            ret.data = .{ .true_literal = character };
         },
         .word => {
             ret.data = .word;
@@ -198,7 +198,7 @@ fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions
                             try emitLabel(allocator, labels, instruction_ptr);
                             _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, .atomic_end, instruction_ptr);
                         },
-                        .generic => {
+                        .true_literal => {
                             try emitRecursive(allocator, labels, instructions, fixups, grp.expr, head_ptr, instruction_ptr, recursion_level + 1);
                         },
                         .lookahead => {
@@ -250,7 +250,7 @@ fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions
             for (0..class_item.items.len) |i| { // Encode each item into the bitmask.
                 var mask_change_val: u256 = undefined;
                 switch (class_item.items[i].atom) {
-                    .generic => |gen| {
+                    .true_literal => |gen| {
                         mask_change_val = @as(u256, 1) << gen;
                     },
                     .digit => {

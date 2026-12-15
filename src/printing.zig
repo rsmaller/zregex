@@ -319,9 +319,9 @@ fn printASTRecursive(out_interface: anytype, ast: *ast_types.ASTNode, mapping: c
     }
 }
 
-fn printLiteralInstruction(out_interface: anytype, instruction: instruction_types.LiteralInstruction) !void { // prints leaf of AST or bytecode.
+fn printLiteralInstruction(out_interface: anytype, instruction: instruction_types.AtomInstruction) !void { // prints leaf of AST or bytecode.
     switch (instruction.data) {
-        .generic => |gen_leaf| {
+        .true_literal => |gen_leaf| {
             var buf: [2]u8 = undefined;
             var buf_len: usize = 2; // Only here to prevent writing of null character; this can cause weirdness in output redirection and across ABIs.
             if (gen_leaf == '\n') {
@@ -348,7 +348,7 @@ fn printLiteralInstruction(out_interface: anytype, instruction: instruction_type
 
 fn printAtom(out_interface: anytype, leaf: ast_types.AtomNode) !void { // prints leaf of AST or bytecode.
     switch (leaf.atom) {
-        .generic => |gen_leaf| {
+        .true_literal => |gen_leaf| {
             var buf: [2]u8 = undefined;
             var buf_len: usize = 2;
             if (gen_leaf == '\n') {

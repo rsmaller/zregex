@@ -302,7 +302,7 @@ pub fn scanClassAtom(self: *@This()) !ast_types.AtomNode {
     escaped = false;
     if (self.scanHasCharacter('-')) { // Range syntax.
         if (self.scanSeeCharacter(']')) { // Return so that '-' is interpreted as a character at the end.
-            return .{ .atom = .{ .generic = char_to_set }, .inverted = false };
+            return .{ .atom = .{ .true_literal = char_to_set }, .inverted = false };
         }
         if (self.str_ptr >= len) {
             return core_types.ParsingError.EndOfString;
@@ -321,7 +321,7 @@ pub fn scanClassAtom(self: *@This()) !ast_types.AtomNode {
         }
         return .{ .atom = .{ .range = .{ .character_min = char_to_set, .character_max = char_to_set2 } }, .inverted = false }; // If range is found, make range node.
     }
-    return .{ .atom = .{ .generic = char_to_set }, .inverted = false };
+    return .{ .atom = .{ .true_literal = char_to_set }, .inverted = false };
 }
 
 /// Consumes a character in the input string and errors if it is not present.

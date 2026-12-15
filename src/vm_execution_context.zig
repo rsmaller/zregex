@@ -486,13 +486,13 @@ fn backtrack(self: *@This(), options: BacktrackOptions) !bool { // Returns false
     return false;
 }
 
-fn literalMatch(literal: instruction_types.LiteralInstruction, string: []const u8, index: usize) ConditionalConsumingMatch {
+fn literalMatch(literal: instruction_types.AtomInstruction, string: []const u8, index: usize) ConditionalConsumingMatch {
     if (index > string.len) { // Not >=. == string.len is sometimes used for certain assertions.
         return .{ .matching = false, .consuming = false };
     }
     if (index == string.len) {
         switch(literal.data) {
-            .generic, .digit, .word, .whitespace, .any => {
+            .true_literal, .digit, .word, .whitespace, .any => {
                 return .{ .matching = false, .consuming = false }; // Failsafe to not try input consumption on string end.
             },
             else => {},
@@ -501,7 +501,7 @@ fn literalMatch(literal: instruction_types.LiteralInstruction, string: []const u
     var matching = false;
     var consuming = true;
     switch (literal.data) {
-        .generic => |gen| { // Consuming inputs.
+        .true_literal => |gen| { // Consuming inputs.
             if (index >= string.len) {
                 matching = false;
             } else {

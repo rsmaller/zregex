@@ -2,10 +2,10 @@
 const std = @import("std");
 const repetition_types = @import("repetition_types.zig");
 
-pub const LiteralInstruction = struct {
+pub const AtomInstruction = struct {
     inverted: bool,
     data: union(enum) {
-        generic: u8,
+        true_literal: u8,
         digit: void,
         word: void,
         word_boundary: void,
@@ -34,7 +34,7 @@ pub const Instruction = union(enum) {
     },
     repeat_end: usize,
     jmp: usize,
-    literal: LiteralInstruction,
+    literal: AtomInstruction,
     end_match: void,
     capture_start: usize,
     capture_end: usize,
