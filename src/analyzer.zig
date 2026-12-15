@@ -734,7 +734,7 @@ fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), 
 
 fn fetchPrefix(allocator: anytype, ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, group_ast_stack: Stack(*ast_types.ASTNode)) !?[]const u8 {
     var string_builder = try std.ArrayList(u8).initCapacity(allocator, 1);
-    errdefer string_builder.deinit(allocator);
+    defer string_builder.deinit(allocator);
     try traverseASTForPrefix(allocator, &string_builder, ast, mapping, group_ast_stack);
     if (string_builder.items.len > 0) {
         return try string_builder.toOwnedSlice(allocator);
