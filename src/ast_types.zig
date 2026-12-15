@@ -231,8 +231,13 @@ pub const ASTNode = union(enum) {
         errdefer allocator.destroy(ret);
         ret.* = self.*; // Copy the entire node's data over and re-assign pointers after.
         switch (ret.*) {
-            .subroutine => {
-                // TODO: handle name duplication.
+            .subroutine => |*subrout| {
+                switch (subrout.data) {
+                    .name => |name| {
+                        subrout.data.name = try allocator.dupe(u8, name); // duplicate subroutine name.
+                    },
+                    else => {}
+                }
             },
             .atom => |*atom| { // Right now, only have to duplicate backref name. If changed, make sure deep copy respects that!
                 switch (atom.atom) {
