@@ -713,10 +713,15 @@ fn canContainTrueLiteralStart(ast: *const ast_types.ASTNode) bool {
 /// Traverses the AST in leftmost order, appending to an ArrayList of characters to create a prefix.
 /// This function only checks if the relevant node is prefixable when necessary; the structure of 
 /// traversal can often make this clear on its own.
-fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), ast: *const ast_types.ASTNode, mapping: core_types.NameIDMap, group_ast_stack: Stack(*ast_types.ASTNode)) !void {
+fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), ast: *const ast_types.ASTNode, mapping: core_types.NameIDMap, 
+    group_ast_stack: Stack(*ast_types.ASTNode),
+    concat_broken: *bool) !void {
+    if (concat_broken.* or !canContainTrueLiteralStart(ast)) {
+        concat_broken.* = true;
+        return;
+    }
     switch (ast.*) {
         .class => |class| {
-            if (!canContainTrueLiteralStart(ast)) return;
             try string_builder.append(allocator, class.items[0].atom.true_literal);
         },
         .atom => |atom| {
@@ -724,7 +729,10 @@ fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), 
                 .true_literal => |lit| {
                     try string_builder.append(allocator, lit);
                 },
-                else => {},
+                else => {
+                    concat_broken.* = true;
+                    return;
+                },
             }
         },
         .concatenation => |concat| {
@@ -735,18 +743,28 @@ fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), 
                     if (std.meta.activeTag(item.*) == .repetition) {
                         var temp_string_builder = try std.ArrayList(u8).initCapacity(allocator, 1);
                         defer temp_string_builder.deinit(allocator);
-                        try traverseASTForPrefix(allocator, &temp_string_builder, item.repetition.child, mapping, group_ast_stack);
-                        for (0..item.repetition.reps.min) |_| {
+                        try traverseASTForPrefix(allocator, &temp_string_builder, item.repetition.child, mapping, group_ast_stack, concat_broken);
+                        if (isEqualMaxBound(.{ .bounded = temp_string_builder.items.len}, // if entire repetition is within prefix
+                            (try matchRequirementRange(item.repetition.child, mapping, group_ast_stack)).max)){
+                            for (0..item.repetition.reps.min) |_| {
+                                try string_builder.appendSlice(allocator, temp_string_builder.items);
+                            }
+                        } else if (item.repetition.reps.min > 0) {
                             try string_builder.appendSlice(allocator, temp_string_builder.items);
+                        } else {
+                            concat_broken.* = true;
+                            return;
                         }
                         if (!isEqualMaxBound(.{ .bounded = item.repetition.reps.min}, item.repetition.reps.max)) {
-                            break;
+                            concat_broken.* = true;
+                            return;
                         }
                     } else {
-                        try traverseASTForPrefix(allocator, string_builder, item, mapping, group_ast_stack);
+                        try traverseASTForPrefix(allocator, string_builder, item, mapping, group_ast_stack, concat_broken);
                     }
                 } else {
-                    break;
+                    concat_broken.* = true;
+                    return;
                 }
             }
         },
@@ -755,14 +773,26 @@ fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), 
                 .non_capturing => |type2| {
                     switch (type2) {
                         .generic, .atomic => {
-                            if (!grp.negated) try traverseASTForPrefix(allocator, string_builder, grp.expr, mapping, group_ast_stack);
+                            if (!grp.negated) {
+                                try traverseASTForPrefix(allocator, string_builder, grp.expr, mapping, group_ast_stack, concat_broken);
+                            } else {
+                                concat_broken.* = true;
+                                return;
+                            }
                         },
                         else => {
+                            concat_broken.* = true;
+                            return;
                         }
                     }
                 },
                 .capturing => {
-                    if (!grp.negated) try traverseASTForPrefix(allocator, string_builder, grp.expr, mapping, group_ast_stack);
+                    if (!grp.negated) { 
+                        try traverseASTForPrefix(allocator, string_builder, grp.expr, mapping, group_ast_stack, concat_broken); 
+                    } else {
+                        concat_broken.* = true;
+                        return;
+                    }
                 }
             }
         },
@@ -772,17 +802,27 @@ fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), 
                     .id => |sw_id| sw_id,
                     .name => |name| mapping.name_to_id_map.get(name) orelse return core_types.AnalysisError.InvalidGroupName,
                 };
-                try traverseASTForPrefix(allocator, string_builder, try group_ast_stack.fetchAtIndex(id), mapping, group_ast_stack);
+                try traverseASTForPrefix(allocator, string_builder, try group_ast_stack.fetchAtIndex(id), mapping, group_ast_stack, concat_broken);
+            } else {
+                concat_broken.* = true;
+                return;
             }
         },
-        else => {}
+        .epsilon => {
+            // successfully do nothing.
+        },
+        else => {
+            concat_broken.* = true;
+            return;
+        }
     }
 }
 
 fn fetchPrefix(allocator: anytype, ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, group_ast_stack: Stack(*ast_types.ASTNode)) !?[]const u8 {
     var string_builder = try std.ArrayList(u8).initCapacity(allocator, 1);
     defer string_builder.deinit(allocator);
-    try traverseASTForPrefix(allocator, &string_builder, ast, mapping, group_ast_stack);
+    var concat_broken: bool = false;
+    try traverseASTForPrefix(allocator, &string_builder, ast, mapping, group_ast_stack, &concat_broken);
     if (string_builder.items.len > 0) {
         return try string_builder.toOwnedSlice(allocator);
     } else {
