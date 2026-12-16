@@ -113,7 +113,6 @@ pub const ParsingError = error {
     EndOfString,
     BeforeStartOfString,
     InvalidRange,
-    VariableLookbehindRange,
     InvalidGroupName,
     NonAsciiString,
 };
@@ -121,6 +120,7 @@ pub const ParsingError = error {
 
 pub const AnalysisError = error {
     UnknownLength,
+    VariableLookbehindLength,
     InvalidRepetition,
     NullGroupID,
     InvalidGroupName,

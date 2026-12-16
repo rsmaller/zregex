@@ -181,6 +181,7 @@ fn setASTGroupIDs(ast: *ast_types.ASTNode, id: *usize, grp_ptrs: *Stack(*ast_typ
 }
 
 /// Recursively walks through the AST tree and asserts semantic rules.
+/// Also sets fixed-width lookbehind match lengths.
 fn genericASTAnalyze(ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, group_id_stack: Stack(*ast_types.ASTNode)) !void {
     switch (ast.*) {
         .group => |*grp| { // set ID, increment, and then recurse for group.
@@ -193,15 +194,15 @@ fn genericASTAnalyze(ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, gro
                     switch (non_capt.*) {
                         .lookbehind => |*look| {
                             const len = matchRequirementRange(grp.expr, mapping, group_id_stack) catch {
-                                return core_types.ParsingError.VariableLookbehindRange;
+                                return core_types.AnalysisError.VariableLookbehindLength;
                             };
                             switch (len.max) {
                                 .unbounded => {
-                                    return core_types.ParsingError.VariableLookbehindRange;
+                                    return core_types.AnalysisError.VariableLookbehindLength;
                                 },
                                 .bounded => {
                                     if (len.max.bounded != len.min) {
-                                        return core_types.ParsingError.VariableLookbehindRange;
+                                        return core_types.AnalysisError.VariableLookbehindLength;
                                     }
                                 },
                             }

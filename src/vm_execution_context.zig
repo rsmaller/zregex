@@ -171,6 +171,15 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                     try self.incrementStrPtr(1);
                 }
             },
+            .match_true_literal => |lit| {
+                if (!isChar(self.string, self.str_ptr, lit)) {
+                    if (!try self.backtrack(.{})) {
+                        return null;
+                    }
+                } else {
+                    try self.incrementStrPtr(1);
+                }
+            },
             .match_word_boundary => {
                 if (!isWordBoundary(self.string, self.str_ptr)) {
                     if (!try self.backtrack(.{})) {
@@ -187,13 +196,6 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
             },
             .match_end_anchor => {
                 if (!isEndAnchor(self.string, self.str_ptr)) {
-                    if (!try self.backtrack(.{})) {
-                        return null;
-                    }
-                }
-            },
-            .match_true_literal => |lit| {
-                if (!isChar(self.string, self.str_ptr, lit)) {
                     if (!try self.backtrack(.{})) {
                         return null;
                     }
