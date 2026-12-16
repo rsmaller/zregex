@@ -90,10 +90,52 @@ pub fn printBytecode(out_interface: anytype, pattern: core_types.Pattern) void {
                     std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
                 };
             },
-            .literal => |lit| {
+            .match_true_literal => |lit| {
                 printLiteralInstruction(out_interface, lit) catch |err| {
                     std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
                 };
+            },
+            .match_digit => |negated| {
+                out_interface.print("MATCH_DIGIT(negated={})\n", .{negated}) catch |err| {
+                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+                };
+
+            },
+            .match_whitespace => |negated| {
+                out_interface.print("MATCH_WHITESPACE(negated={})\n", .{negated}) catch |err| {
+                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+                };
+
+            },
+            .match_word => |negated| {
+                out_interface.print("MATCH_WORD(negated={})\n", .{negated}) catch |err| {
+                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+                };
+
+            },
+            .match_any => {
+                out_interface.print("MATCH_ANY\n", .{}) catch |err| {
+                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+                };
+
+            },
+            .match_end_anchor => {
+                out_interface.print("MATCH_END_ANCHOR\n", .{}) catch |err| {
+                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+                };
+
+            },
+            .match_start_anchor => {
+                out_interface.print("MATCH_START_ANCHOR\n", .{}) catch |err| {
+                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+                };
+
+            },
+            .match_word_boundary => {
+                out_interface.print("MATCH_WORD_BOUNDARY\n", .{}) catch |err| {
+                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+                };
+
             },
             .capture_start => |cap| {
                 out_interface.print("CAP_START(id={d})\n", .{cap}) catch |err| {
@@ -324,31 +366,24 @@ fn printASTRecursive(out_interface: anytype, ast: *ast_types.ASTNode, mapping: c
     }
 }
 
-fn printLiteralInstruction(out_interface: anytype, instruction: instruction_types.AtomInstruction) !void { // prints leaf of AST or bytecode.
-    switch (instruction.data) {
-        .true_literal => |gen_leaf| {
-            var buf: [2]u8 = undefined;
-            var buf_len: usize = 2; // Only here to prevent writing of null character; this can cause weirdness in output redirection and across ABIs.
-            if (gen_leaf == '\n') {
-                buf[0] = '\\';
-                buf[1] = 'n';
-            } else if (gen_leaf == '\t') {
-                buf[0] = '\\';
-                buf[1] = 't';
-            } else if (gen_leaf == '\r') {
-                buf[0] = '\\';
-                buf[1] = 'r';
-            } else {
-                buf[0] = gen_leaf;
-                buf[1] = 0;
-                buf_len = 1;
-            }
-            try out_interface.print("LITERAL(char = {s})\n", .{buf[0..buf_len]});
-        },
-        else => {
-            try out_interface.print("LITERAL(item = {s}, negated = {})\n", .{ @tagName(instruction.data), instruction.inverted });
-        },
-    }
+fn printLiteralInstruction(out_interface: anytype, instruction: u8) !void { // prints leaf of AST or bytecode.
+        var buf: [2]u8 = undefined;
+        var buf_len: usize = 2; // Only here to prevent writing of null character; this can cause weirdness in output redirection and across ABIs.
+        if (instruction == '\n') {
+            buf[0] = '\\';
+            buf[1] = 'n';
+        } else if (instruction == '\t') {
+            buf[0] = '\\';
+            buf[1] = 't';
+        } else if (instruction == '\r') {
+            buf[0] = '\\';
+            buf[1] = 'r';
+        } else {
+            buf[0] = instruction;
+            buf[1] = 0;
+            buf_len = 1;
+        }
+        try out_interface.print("LITERAL(char = {s})\n", .{buf[0..buf_len]});
 }
 
 fn printAtom(out_interface: anytype, leaf: ast_types.AtomNode) !void { // prints leaf of AST or bytecode.

@@ -35,7 +35,17 @@ pub const Instruction = union(enum) {
     },
     repeat_end: usize,
     jmp: usize,
-    literal: AtomInstruction,
+    // literal: AtomInstruction,
+    // Instructions prefixed with 'match' match characters.
+        match_true_literal: u8,
+        match_word_boundary: void,
+        match_start_anchor: void,
+        match_end_anchor: void,
+        match_any: void,
+        // Invertable matching instructions.
+        match_digit: bool,
+        match_word: bool,
+        match_whitespace: bool,
     end_match: void,
     capture_start: usize,
     capture_end: usize,

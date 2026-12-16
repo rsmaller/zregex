@@ -90,33 +90,32 @@ fn emitInstruction(allocator: anytype, instructions: *std.ArrayList(instruction_
     return index_ptr.* - 1;
 }
 
-fn ToLiteralInstruction(leaf: ast_types.AtomNode) !instruction_types.AtomInstruction {
-    var ret: instruction_types.AtomInstruction = undefined;
-    ret.inverted = leaf.inverted;
+fn ToLiteralInstruction(leaf: ast_types.AtomNode) !instruction_types.Instruction {
+    var ret: instruction_types.Instruction = undefined;
     switch (leaf.atom) {
         .any => {
-            ret.data = .any;
-        },
-        .digit => {
-            ret.data = .digit;
+            ret = .match_any;
         },
         .end_anchor => {
-            ret.data = .end_anchor;
-        },
-        .true_literal => |character| {
-            ret.data = .{ .true_literal = character };
-        },
-        .word => {
-            ret.data = .word;
+            ret = .match_end_anchor;
         },
         .word_boundary => {
-            ret.data = .word_boundary;
+            ret = .match_word_boundary;
         },
-        .start_anchor => {
-            ret.data = .start_anchor;
+        .true_literal => |character| {
+            ret = .{ .match_true_literal = character };
+        },
+        .digit => {
+            ret = .{ .match_digit = leaf.inverted };
+        },
+        .word => {
+            ret = .{ .match_word = leaf.inverted };
         },
         .whitespace => {
-            ret.data = .whitespace;
+            ret = .{ .match_whitespace = leaf.inverted };
+        },
+        .start_anchor => {
+            ret = .match_start_anchor;
         },
         .backref_id, .backref_name, .range => {
             return core_types.CodegenError.InvalidLiteral;
@@ -152,7 +151,7 @@ fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions
                     _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, .{ .backref = id, }, instruction_ptr);
                 },
                 else => {
-                    _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, .{ .literal = try ToLiteralInstruction(leaf) }, instruction_ptr);
+                    _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, try ToLiteralInstruction(leaf), instruction_ptr);
                 },
             }
         },

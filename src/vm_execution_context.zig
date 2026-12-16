@@ -133,14 +133,68 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
             .jmp => |jmp_instr| {
                 self.jmp(jmp_instr);
             },
-            .literal => |lit| {
-                const literal_match_container = literalMatch(lit, string, self.str_ptr);
-                if (literal_match_container.matching) {
-                    if (literal_match_container.consuming) {
-                        try self.incrementStrPtr(1);
+            .match_digit => |inverted| { 
+                // str_ptr bounds check only necessary because the backtrack code branch would otherwise not run if inverted was true
+                // when str_ptr is out of bounds.
+                if (self.str_ptr >= string.len or (isDigit(self.string, self.str_ptr) == inverted)) {
+                    if (!try self.backtrack(.{})) {
+                        return null;
                     }
                 } else {
-                    if (!try self.backtrack(.{ .allow_across_lookthroughs = true })) {
+                    try self.incrementStrPtr(1);
+                }
+            },
+            .match_word => |inverted| {
+                if (self.str_ptr >= string.len or (isWord(self.string, self.str_ptr) == inverted)) {
+                    if (!try self.backtrack(.{})) {
+                        return null;
+                    }
+                } else {
+                    try self.incrementStrPtr(1);
+                }
+            },
+            .match_whitespace => |inverted| {
+                if (self.str_ptr >= string.len or (isWhitespace(self.string, self.str_ptr) == inverted)) {
+                    if (!try self.backtrack(.{})) {
+                        return null;
+                    }
+                } else {
+                    try self.incrementStrPtr(1);
+                }
+            },
+            .match_any => {
+                if (!isAny(self.string, self.str_ptr)) {
+                    if (!try self.backtrack(.{})) {
+                        return null;
+                    }
+                } else {
+                    try self.incrementStrPtr(1);
+                }
+            },
+            .match_word_boundary => {
+                if (!isWordBoundary(self.string, self.str_ptr)) {
+                    if (!try self.backtrack(.{})) {
+                        return null;
+                    }
+                }
+            },
+            .match_start_anchor => {
+                if (!isStartAnchor(self.string, self.str_ptr)) {
+                    if (!try self.backtrack(.{})) {
+                        return null;
+                    }
+                }
+            },
+            .match_end_anchor => {
+                if (!isEndAnchor(self.string, self.str_ptr)) {
+                    if (!try self.backtrack(.{})) {
+                        return null;
+                    }
+                }
+            },
+            .match_true_literal => |lit| {
+                if (!isChar(self.string, self.str_ptr, lit)) {
+                    if (!try self.backtrack(.{})) {
                         return null;
                     }
                 }
@@ -195,7 +249,7 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                 if (self.str_ptr >= len) {
                     try self.setStrPtr(self.str_ptr - len);
                 } else {
-                    if (!try self.backtrack(.{ .allow_across_lookthroughs = true })) {
+                    if (!try self.backtrack(.{})) {
                         return null;
                     }
                 }
@@ -217,7 +271,7 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                 if (self.str_ptr >= neg_lookbehind.len) {
                     try self.setStrPtr(self.str_ptr - neg_lookbehind.len);
                 } else {
-                    if (!try self.backtrack(.{ .allow_across_lookthroughs = true })) {
+                    if (!try self.backtrack(.{})) {
                         return null;
                     }
                 }
@@ -231,7 +285,7 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                 if (classMatch(class, string, self.str_ptr)) {
                     try self.incrementStrPtr(1);
                 } else {
-                    if (!try self.backtrack(.{ .allow_across_lookthroughs = true })) {
+                    if (!try self.backtrack(.{})) {
                         return null;
                     }
                 }
@@ -240,7 +294,7 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                 const group_compare_slice = (try self.groupIndex(id)).peek() catch |err| {
                     switch(err) {
                         core_types.MatchError.EmptyStack => { // If there are no groups on that group stack, they are being referenced before ever being pushed to, so backtrack.
-                            if (!try self.backtrack(.{ .allow_across_lookthroughs = true })) {
+                            if (!try self.backtrack(.{})) {
                                 return null;
                             }
                             continue;
@@ -256,12 +310,12 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                     if (std.mem.eql(u8, string[group_compare_slice.start..end], string[self.str_ptr..])) {
                         try self.incrementStrPtr(len);
                     } else {
-                        if (!try self.backtrack(.{ .allow_across_lookthroughs = true })) {
+                        if (!try self.backtrack(.{})) {
                             return null;
                         }
                     }
                 } else {
-                    if (!try self.backtrack(.{ .allow_across_lookthroughs = true })) {
+                    if (!try self.backtrack(.{})) {
                         return null;
                     }
                 }
@@ -491,70 +545,6 @@ fn backtrack(self: *@This(), options: BacktrackOptions) !bool { // Returns false
     return false;
 }
 
-fn literalMatch(literal: instruction_types.AtomInstruction, string: []const u8, index: usize) ConditionalConsumingMatch {
-    if (index > string.len) { // Not >=. == string.len is sometimes used for certain assertions.
-        return .{ .matching = false, .consuming = false };
-    }
-    if (index == string.len) {
-        switch(literal.data) {
-            .true_literal, .digit, .word, .whitespace, .any => {
-                return .{ .matching = false, .consuming = false }; // Failsafe to not try input consumption on string end.
-            },
-            else => {},
-        }
-    }
-    var matching = false;
-    var consuming = true;
-    switch (literal.data) {
-        .true_literal => |gen| { // Consuming inputs.
-            if (index >= string.len) {
-                matching = false;
-            } else {
-                matching = string[index] == gen;
-            }
-        },
-        .digit => {
-            matching = isDigit(string, index);
-        },
-        .word => {
-            matching = isWord(string, index);
-        },
-        .whitespace => {
-            matching = isWhitespace(string, index);
-        },
-        .any => {
-            matching = true;
-            if (index >= string.len or string[index] == '\n' or string[index] == '\r') matching = false;
-        },
-        .word_boundary => { // Non-consuming inputs. Should be moved to bytecode itself, during analysis/codegen.
-            if (index == 0 and index >= string.len) {
-                matching = false;
-            } else if (index == 0) {
-                matching = isWord(string, index);
-            } else if (index == string.len) {
-                matching = isWord(string, index - 1);
-            } else if (index != 0 and index <= string.len) {
-                matching = isWord(string, index - 1) != isWord(string, index);
-            } else {
-                matching = false; // failsafe.
-            }
-            consuming = false;
-        },
-        .start_anchor => { // Start and end anchors default to multiline matching.
-            matching = index == 0 or string[index - 1] == '\n';
-            consuming = false;
-        },
-        .end_anchor => {
-            matching = index == string.len or ((index + 1) < string.len and string[index + 1] == '\n');
-            consuming = false;
-        },
-    }
-    if (literal.inverted) {
-        matching = !matching;
-    }
-    return .{ .matching = matching, .consuming = consuming };
-}
-
 fn classMatch(class: u256, string: []const u8, index: usize) bool {
     if (index >= string.len) {
         return false;
@@ -562,30 +552,57 @@ fn classMatch(class: u256, string: []const u8, index: usize) bool {
     return ((@as(u256, 1) << string[index]) & class) != 0;
 }
 
-fn isDigit(string: []const u8, index: usize) bool {
+// These functions assume bounds checks have already been done and will return false for out-of-bounds checks.
+inline fn isChar(string: []const u8, index: usize, char: u8) bool {
+    return index < string.len and string[index] == char;
+}
+
+inline fn isDigit(string: []const u8, index: usize) bool {
     if (index >= string.len) return false;
     const char: u8 = string[index];
     return char >= '0' and char <= '9';
 }
 
-fn isWord(string: []const u8, index: usize) bool {
+inline fn isWord(string: []const u8, index: usize) bool {
     if (index >= string.len) return false;
     const char: u8 = string[index];
     return isDigit(string, index) or (char >= 'a' and char <= 'z') or (char >= 'A' and char <= 'Z');
 }
 
-fn isWhitespace(string: []const u8, index: usize) bool {
+inline fn isWhitespace(string: []const u8, index: usize) bool {
     if (index >= string.len) return false;
     const char: u8 = string[index];
     return char == ' ' or char == '\n' or char == '\t' or char == '\r';
 }
 
-const ConditionalConsumingMatch = struct {
-    matching: bool,
-    consuming: bool,
-};
+inline fn isWordBoundary(string: []const u8, index: usize) bool {
+    if (index == 0 and index >= string.len) {
+        return false;
+    } else if (index == 0) {
+        return isWord(string, index);
+    } else if (index == string.len) {
+        return isWord(string, index - 1);
+    } else if (index != 0 and index <= string.len) {
+        return isWord(string, index - 1) != isWord(string, index);
+    } else {
+        return false; // failsafe.
+    }
+}
 
+inline fn isAny(string: []const u8, index: usize) bool {
+    return index < string.len and string[index] != '\n' and string[index] != '\r';
+}
+
+inline fn isStartAnchor(string: []const u8, index: usize) bool {
+    return index == 0 or string[index - 1] == '\n';
+}
+
+inline fn isEndAnchor(string: []const u8, index: usize) bool {
+    return index == string.len or ((index + 1) < string.len and string[index + 1] == '\n');
+}
 
 const BacktrackOptions = struct {
-    allow_across_lookthroughs: bool = false, // prevents always allowing backtracks to a negative lookthrough frame to succeed if the backtrack is triggered by a negative end instruction.
+    allow_across_lookthroughs: bool = true, // when false, prevents always allowing backtracks to a negative lookthrough 
+                                            // frame to succeed 
+                                            // if the backtrack is triggered by a negative end instruction.
 };
