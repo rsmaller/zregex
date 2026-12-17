@@ -4,8 +4,7 @@
 const std = @import("std");
 const zregex = @import("zregex");
 const c_headers = @import("c_headers");
-const type_reflection = @import("type_reflection.zig");
-const absorbError = type_reflection.absorbError;
+const absorbError = zregex.type_reflection.absorbError;
 
 const ZigCIO = union(enum) {
     zig: struct { // Language-native; no callback fn required.

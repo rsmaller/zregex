@@ -79,24 +79,31 @@ pub fn unwrapOptional(item: anytype) UnwrappedOptional(@TypeOf(item)) {
 }
 
 /// Will peel back an error union type to an optional of its success payload type.
-/// Turns regular types into optionals as well.
+/// Turns regular types into optionals as well, only barring void.
 pub fn UnwrappedError(T: type) type {
     switch (@typeInfo(T)) {
         .error_union => |err| {
-            if (err.payload == void) {
-                return void;
-            }
-            return ?err.payload;
+            if (err.payload == void) { // Here so ?void is not returned;
+                return void;           // the Zig compiler likes to complain about unused expression 
+            }                          // values (of which there can't really be any for ?void) unless the type 
+            return ?err.payload;       // of the expression is void.
         },
         else => {
+            if (T == void) {
+                return void;
+            }
             return ?T;
         }
     }
 }
 
 /// Destroys error union data of a type and replaces the type with a filled 
-/// optional value on success and null on an error.
+/// optional value on success and null on an error. If the type of the 
+/// payload is void, void is always returned.
 pub fn unwrapErrorToOptional(item: anytype) UnwrappedError(@TypeOf(item)) {
+    if (UnwrappedError(@TypeOf(item)) == void) {
+        return void;
+    }
     return item catch null;
 }
 
@@ -105,7 +112,7 @@ pub fn unwrapErrorToOptional(item: anytype) UnwrappedError(@TypeOf(item)) {
 /// the error through the callstack. This is used to 
 /// permit errorable operations in places where errors
 /// cannot happen, such as across an ABI.
-fn absorbError(expr: anytype) UnwrappedError(@TypeOf(expr)) {
+pub fn absorbError(expr: anytype) UnwrappedError(@TypeOf(expr)) {
     const ret = expr catch |err| {
         std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
         if (comptime UnwrappedError(@TypeOf(expr)) != void) { return null; }
