@@ -4,6 +4,8 @@
 const std = @import("std");
 const zregex = @import("zregex");
 const c_headers = @import("c_headers");
+const type_reflection = @import("type_reflection.zig");
+const absorbError = type_reflection.absorbError;
 
 const ZigCIO = union(enum) {
     zig: struct { // Language-native; no callback fn required.
@@ -122,7 +124,7 @@ fn to_c_multi_match(match_container: ?[]zregex.Match, pat: *zregex.Pattern) ?*Mu
 /// Only here as an internal tool for printing diagnostics across the ABI.
 fn zregex_print(comptime fmt: []const u8, args: anytype) void {
     if (io_ref) |io| {
-        io.print(fmt, args) catch {};
+        absorbError(io.print(fmt, args));
     } else {
         @panic("Null I/O reference cannot be accessed for printing. Please ensure library has been properly initialized!");
     }
@@ -154,7 +156,7 @@ pub export fn zregex_init_python(callbackFn: *anyopaque) callconv(.c) void {
 
 pub export fn zregex_print_test() callconv(.c) void {
     if (io_ref) |io| {
-        io.print("test\n", .{}) catch {};
+        absorbError(io.print("test\n", .{}));
     } else {
         @panic("Null I/O reference cannot be accessed for printing. Please ensure library has been properly initialized!");
     }
@@ -187,24 +189,16 @@ pub export fn zregex_print_test_match(match: ?*Match) callconv(.c) void {
     }
     const match_str = match.?.nameIndex("test");
     if (match_str) |str| {
-        io.print("Testing match name \"test\": \"{s}\"\n", .{str}) catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(io.print("Testing match name \"test\": \"{s}\"\n", .{str}));
     } else {
-        io.print("Testing match name \"test\": <NULL>\n", .{}) catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(io.print("Testing match name \"test\": <NULL>\n", .{}));
     }
     const internal: *zregex.Pattern = @ptrCast(@alignCast(match.?.pattern_ptr));
     const match_id_container = internal.nameToId("test");
     if (match_id_container) |id| {
-        io.print("Testing id fetch from name \"test\": {d}\n", .{id}) catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(io.print("Testing id fetch from name \"test\": {d}\n", .{id}));
     } else {
-        io.print("Testing id fetch from name \"test\": <NULL>\n", .{}) catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(io.print("Testing id fetch from name \"test\": <NULL>\n", .{}));
     }
 }
 
@@ -216,32 +210,20 @@ pub export fn zregex_print_match(match: ?*Match) callconv(.c) void {
         @panic("Null I/O reference cannot be accessed for printing. Please ensure library has been properly initialized!");
     }
     if (match) |_| {} else {
-        io.print("<NULL>\n", .{})  catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(io.print("<NULL>\n", .{}) );
         return;
     }
     const internal: *zregex.Pattern = @ptrCast(@alignCast(match.?.pattern_ptr));
     for (match.?.groups, 0..match.?.group_count) |item, id| {
-        io.print("Group {d}", .{id}) catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(io.print("Group {d}", .{id}));
         if (internal.idToName(id)) |name| {
-            io.print(" <{s}>", .{name}) catch |err| {
-                std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-            };
+            absorbError(io.print(" <{s}>", .{name}));
         }
-        io.print(": ", .{}) catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(io.print(": ", .{}));
         if (item) |non_null_item| {
-            io.print("\"{s}\"\n", .{non_null_item}) catch |err| {
-                std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-            };
+            absorbError(io.print("\"{s}\"\n", .{non_null_item}));
         } else {
-            io.print("<NULL>\n", .{}) catch |err| {
-                std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-            };
+            absorbError(io.print("<NULL>\n", .{}));
         }
     }
 }

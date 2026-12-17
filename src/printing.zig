@@ -1,10 +1,14 @@
 const std = @import("std");
+const type_reflection = @import("type_reflection.zig");
 const analyzer = @import("analyzer.zig");
 const core_types = @import("core_types.zig");
 const ast_types = @import("ast_types.zig");
 const instruction_types = @import("instruction_types.zig");
 const generic_data_structure_types = @import("generic_data_structure_types.zig");
 const Stack = generic_data_structure_types.Stack;
+
+// Namespace error absorption for brevity, since it is called so much.
+const absorbError = type_reflection.absorbError;
 
 fn debugPrint(comptime fmt: []const u8, args: anytype) !void {
     std.debug.print(fmt, args);
@@ -23,72 +27,47 @@ pub const VirutalDebugIOStruct = struct {
 pub fn printBytecode(out_interface: anytype, pattern: core_types.Pattern) void {
     const bytecode: []instruction_types.Instruction = pattern.bytecode;
     for (0..bytecode.len) |i| {
-        out_interface.print("{d}:\t", .{i}) catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(out_interface.print("{d}:\t", .{i}));
         switch (bytecode[i]) {
             .header_start => {
-                out_interface.print("HEADER_START\n", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("HEADER_START\n", .{}));
             },
             .header_end => {
-                out_interface.print("HEADER_END\n", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("HEADER_END\n", .{}));
             },
             .allocate_groups => |alloc| {
-                out_interface.print("ALLOC_GROUPS({d})\n", .{alloc.size}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("ALLOC_GROUPS({d})\n", .{alloc.size}));
             },
             .auto_skip_str => |str| {
-                out_interface.print("AUTO_SKIP_STRING({s})\n", .{str}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("AUTO_SKIP_STRING({s})\n", .{str}));
             },
             .split => |spl| {
-                out_interface.print("SPLIT({d}, {d})\n", .{ spl.left, spl.right }) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("SPLIT({d}, {d})\n", .{ spl.left, spl.right }));
             },
             .jmp => |jmp| {
-                out_interface.print("JMP({d})\n", .{jmp}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("JMP({d})\n", .{jmp}));
             },
             .repeat_start => |rep| {
                 switch (rep.max) {
                     .bounded => {
-                        out_interface.print("REP_START(min={d}, max={d}, esc={d}, {s})\n", .{ rep.min, rep.max.bounded, rep.escape_jmp_index, @tagName(rep.mode) }) catch |err| {
-                            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                        };
+                        absorbError(out_interface.print("REP_START(min={d}, max={d}, esc={d}, {s})\n", .{ rep.min, rep.max.bounded, rep.escape_jmp_index, @tagName(rep.mode) }));
                     },
                     .unbounded => {
-                        out_interface.print("REP_START(min={d}, max=inf, esc={d}, {s})\n", .{ rep.min, rep.escape_jmp_index, @tagName(rep.mode) }) catch |err| {
-                            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                        };
+                        absorbError(out_interface.print("REP_START(min={d}, max=inf, esc={d}, {s})\n", .{ rep.min, rep.escape_jmp_index, @tagName(rep.mode) }));
                     },
                 }
             },
             .repeat_end => |rep_end| {
-                out_interface.print("REP_END(jmp={d})\n", .{rep_end}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("REP_END(jmp={d})\n", .{rep_end}));
             },
             .class => |class_binary| {
-                out_interface.print("CLASS(", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
-                printBinary(out_interface, class_binary, .{ .show_leading_zeroes = false });
-                out_interface.print(")\n", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("CLASS(", .{}));
+                printClassSet(out_interface, class_binary);
+                // printBinary(out_interface, class_binary, .{ .show_leading_zeroes = false });
+                absorbError(out_interface.print(")\n", .{}));
             },
             .end_match => {
-                out_interface.print("MATCH\n", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("MATCH\n", .{}));
             },
             .match_true_literal => |lit| {
                 printLiteralInstruction(out_interface, lit) catch |err| {
@@ -96,116 +75,74 @@ pub fn printBytecode(out_interface: anytype, pattern: core_types.Pattern) void {
                 };
             },
             .match_digit => |negated| {
-                out_interface.print("MATCH_DIGIT(negated={})\n", .{negated}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("MATCH_DIGIT(negated={})\n", .{negated}));
 
             },
             .match_whitespace => |negated| {
-                out_interface.print("MATCH_WHITESPACE(negated={})\n", .{negated}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("MATCH_WHITESPACE(negated={})\n", .{negated}));
 
             },
             .match_word => |negated| {
-                out_interface.print("MATCH_WORD(negated={})\n", .{negated}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("MATCH_WORD(negated={})\n", .{negated}));
 
             },
             .match_any => {
-                out_interface.print("MATCH_ANY\n", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("MATCH_ANY\n", .{}));
 
             },
             .match_end_anchor => {
-                out_interface.print("MATCH_END_ANCHOR\n", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("MATCH_END_ANCHOR\n", .{}));
 
             },
             .match_start_anchor => {
-                out_interface.print("MATCH_START_ANCHOR\n", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("MATCH_START_ANCHOR\n", .{}));
 
             },
             .match_word_boundary => {
-                out_interface.print("MATCH_WORD_BOUNDARY\n", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("MATCH_WORD_BOUNDARY\n", .{}));
 
             },
             .capture_start => |cap| {
-                out_interface.print("CAP_START(id={d})\n", .{cap}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("CAP_START(id={d})\n", .{cap}));
             },
             .capture_end => |cap| {
-                out_interface.print("CAP_END(id={d})\n", .{cap}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("CAP_END(id={d})\n", .{cap}));
             },
             .atomic_start => {
-                out_interface.print("ATOMIC_START\n", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("ATOMIC_START\n", .{}));
             },
             .atomic_end => {
-                out_interface.print("ATOMIC_END\n", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("ATOMIC_END\n", .{}));
             },
             .lookahead_start => {
-                out_interface.print("LOOKAHEAD_START\n", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("LOOKAHEAD_START\n", .{}));
             },
             .lookahead_end => {
-                out_interface.print("LOOKAHEAD_END\n", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("LOOKAHEAD_END\n", .{}));
             },
             .lookbehind_start => |len| {
-                out_interface.print("LOOKBEHIND_START(len={d})\n", .{len}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("LOOKBEHIND_START(len={d})\n", .{len}));
             },
             .lookbehind_end => {
-                out_interface.print("LOOKBEHIND_END\n", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("LOOKBEHIND_END\n", .{}));
             },
             .neg_lookahead_start => |jmp| {
-                out_interface.print("NEG_LOOKAHEAD_START(jmp={d})\n", .{jmp}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("NEG_LOOKAHEAD_START(jmp={d})\n", .{jmp}));
             },
             .neg_lookahead_end => {
-                out_interface.print("NEG_LOOKAHEAD_END\n", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("NEG_LOOKAHEAD_END\n", .{}));
             },
             .neg_lookbehind_start => |neg_lookbehind| {
-                out_interface.print("NEG_LOOKBEHIND_START(len={d}, jmp={d})\n", .{ neg_lookbehind.len, neg_lookbehind.jmp_index }) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("NEG_LOOKBEHIND_START(len={d}, jmp={d})\n", .{ neg_lookbehind.len, neg_lookbehind.jmp_index }));
             },
             .neg_lookbehind_end => {
-                out_interface.print("NEG_LOOKBEHIND_END\n", .{}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("NEG_LOOKBEHIND_END\n", .{}));
             },
             .backref => |id| {
-                out_interface.print("BACKREF(id={d})\n", .{id}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("BACKREF(id={d})\n", .{id}));
             },
             .subroutine => |subrout| {
-                out_interface.print("SUBROUTINE(jmp={d}, id={d})\n", .{subrout.jmp, subrout.id}) catch |err| {
-                    std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-                };
+                absorbError(out_interface.print("SUBROUTINE(jmp={d}, id={d})\n", .{subrout.jmp, subrout.id}));
             }
         }
     }
@@ -229,11 +166,11 @@ fn printBinary(out_interface: anytype, binval: anytype, options: struct { show_l
             const filled_data: usize = bitlength - digit_arr_index;
             if (options.show_leading_zeroes) {
                 for (0..digit_arr.len) |i| {
-                    out_interface.print("{d}", .{digit_arr[i]}) catch {};
+                    absorbError(out_interface.print("{d}", .{digit_arr[i]}));
                 }
             } else {
                 for (digit_arr.len - filled_data + 1..digit_arr.len) |i| {
-                    out_interface.print("{d}", .{digit_arr[i]}) catch {};
+                    absorbError(out_interface.print("{d}", .{digit_arr[i]}));
                 }
             }
         },
@@ -243,15 +180,49 @@ fn printBinary(out_interface: anytype, binval: anytype, options: struct { show_l
     }
 }
 
+/// Prints the characters a class will match against in set notation.
+pub fn printClassSet(out_interface: anytype, class: u256) void {
+    var i: u9 = 0; // When largest order bit in class is set, a u8 would overflow
+                   // after the last iteration, which means the overflowed value is never 
+                   // printed anyway; this prevents that without bounds checking.
+    var class_cursor = class;
+    absorbError(out_interface.print("{{", .{}));
+    while (class_cursor != 0) {
+        defer {
+            i += 1;
+            class_cursor >>= 1;
+        }
+        if (class_cursor & 1 == 0) {
+            continue;
+        } else if (std.ascii.isPrint(@as(u8, @truncate(i)))) {
+            absorbError(out_interface.print("'{c}'", .{@as(u8, @truncate(i))}));
+            break;
+        } else {
+            absorbError(out_interface.print("'\\{d}'", .{@as(u8, @truncate(i))}));
+            break;
+        }
+    }
+    while (class_cursor != 0) {
+        defer {
+            i += 1;
+            class_cursor >>= 1;
+        }
+        if (class_cursor & 1 == 0) {
+            continue;
+        } else if (std.ascii.isPrint(@as(u8, @truncate(i)))) {
+            absorbError(out_interface.print(", '{c}'", .{@as(u8, @truncate(i))}));
+        } else {
+            absorbError(out_interface.print(", '\\{d}'", .{@as(u8, @truncate(i))}));
+        }
+    }
+    absorbError(out_interface.print("}}", .{}));
+}
+
 pub fn printAST(out_interface: anytype, pattern: core_types.Pattern, options: core_types.ASTPrintOptions) void {
     if (pattern.ast) |ast| {
-        printASTRecursive(out_interface, ast.ast, ast.map, ast.group_ast_stack, options, 0) catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(printASTRecursive(out_interface, ast.ast, ast.map, ast.group_ast_stack, options, 0)); 
     } else {
-        out_interface.print("<Null AST>\n", .{}) catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(out_interface.print("<Null AST>\n", .{}));
     }
 }
 
@@ -261,9 +232,7 @@ pub fn printNameMap(out_interface: anytype, pattern: core_types.Pattern) void {
     while (true) {
         const item = iter.next();
         if (item) |non_null_item| {
-            out_interface.print("{s} -> {d}\n", .{non_null_item.*, map.name_to_id_map.get(non_null_item.*).?}) catch |err| {
-                std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-            };
+            absorbError(out_interface.print("{s} -> {d}\n", .{non_null_item.*, map.name_to_id_map.get(non_null_item.*).?}));
         }
         else { break; }
     }
@@ -452,60 +421,39 @@ fn printAtom(out_interface: anytype, leaf: ast_types.AtomNode) !void { // prints
 
 pub fn printTestMatch(out_interface: anytype, match: ?core_types.Match) void {
     if (match) |_| {} else {
-        out_interface.print("<NULL>\n", .{})  catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(out_interface.print("<NULL>\n", .{}) );
         return;
     }
     const match_str = match.?.nameIndex("test");
     if (match_str) |str| {
-        out_interface.print("Testing match name \"test\": \"{s}\"\n", .{str}) catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(out_interface.print("Testing match name \"test\": \"{s}\"\n", .{str}));
     } else {
-        out_interface.print("Testing match name \"test\": <NULL>\n", .{}) catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(out_interface.print("Testing match name \"test\": <NULL>\n", .{}));
     }
     const match_id_container = match.?.pattern_ptr.nameToId("test");
     if (match_id_container) |id| {
-        out_interface.print("Testing id fetch from name \"test\": {d}\n", .{id}) catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(out_interface.print("Testing id fetch from name \"test\": {d}\n", .{id}));
     } else {
-        out_interface.print("Testing id fetch from name \"test\": <NULL>\n", .{}) catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(out_interface.print("Testing id fetch from name \"test\": <NULL>\n", .{}));
     }
 }
 
 pub fn printMatch(out_interface: anytype, match: ?core_types.Match) void {
     if (match) |_| {} else {
-        out_interface.print("<NULL>\n", .{})  catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(out_interface.print("<NULL>\n", .{}) );
         return;
     }
     for (match.?.groups, 0..) |item, id| {
-        out_interface.print("Group {d}", .{id}) catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(out_interface.print("Group {d}", .{id}));
         if (match.?.pattern_ptr.idToName(id)) |name| {
-            out_interface.print(" <{s}>", .{name}) catch |err| {
-                std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-            };
+            absorbError(out_interface.print(" <{s}>", .{name}));
         }
-        out_interface.print(": ", .{}) catch |err| {
-            std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-        };
+        absorbError(out_interface.print(": ", .{}));
         if (item) |non_null_item| {
-            out_interface.print("\"{s}\"\n", .{non_null_item}) catch |err| {
-                std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-            };
+            absorbError(out_interface.print("\"{s}\"\n", .{non_null_item}));
         } else {
-            out_interface.print("<NULL>\n", .{}) catch |err| {
-                std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
-            };
+            absorbError(out_interface.print("<NULL>\n", .{}));
         }
     }
 }
+

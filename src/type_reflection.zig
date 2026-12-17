@@ -42,6 +42,18 @@ pub fn unwrappedPointerIndirectionCount(comptime T: type) comptime_int {
     }
 }
 
+/// Gets the base value of a pointer value; dereferences all levels of pointer indirection from the pointed-to value.
+pub fn unwrapPointer(item: anytype) UnwrappedPointer(@TypeOf(item)) {
+    switch(@typeInfo(@TypeOf(item))) {
+        .pointer => {
+            return unwrapPointer(item.*);
+        },
+        else => {
+            return item;
+        }
+    }
+}
+
 /// Will peel back an optional type's optional if present.
 pub fn UnwrappedOptional(T: type) type {
     switch (@typeInfo(T)) {
@@ -66,16 +78,41 @@ pub fn unwrapOptional(item: anytype) UnwrappedOptional(@TypeOf(item)) {
     }
 }
 
-/// Gets the base value of a pointer value; dereferences all levels of pointer indirection from the pointed-to value.
-pub fn unwrapPointer(item: anytype) UnwrappedPointer(@TypeOf(item)) {
-    switch(@typeInfo(@TypeOf(item))) {
-        .pointer => {
-            return unwrapPointer(item.*);
+/// Will peel back an error union type to an optional of its success payload type.
+/// Turns regular types into optionals as well.
+pub fn UnwrappedError(T: type) type {
+    switch (@typeInfo(T)) {
+        .error_union => |err| {
+            if (err.payload == void) {
+                return void;
+            }
+            return ?err.payload;
         },
         else => {
-            return item;
+            return ?T;
         }
     }
+}
+
+/// Destroys error union data of a type and replaces the type with a filled 
+/// optional value on success and null on an error.
+pub fn unwrapErrorToOptional(item: anytype) UnwrappedError(@TypeOf(item)) {
+    return item catch null;
+}
+
+/// Takes an expression that can error and prints out
+/// an error encountered message instead of returning 
+/// the error through the callstack. This is used to 
+/// permit errorable operations in places where errors
+/// cannot happen, such as across an ABI.
+fn absorbError(expr: anytype) UnwrappedError(@TypeOf(expr)) {
+    const ret = expr catch |err| {
+        std.debug.print("Error encountered in zregex: {s}\n", .{@errorName(err)});
+        if (comptime UnwrappedError(@TypeOf(expr)) != void) { return null; }
+        else { return; }
+    };
+    if (comptime UnwrappedError(@TypeOf(expr)) != void) { return ret; }
+    else { return; }
 }
 
 // -------------------- Tag-Fetching Functions --------------------

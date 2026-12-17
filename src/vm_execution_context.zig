@@ -284,7 +284,7 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                 }
             },
             .class => |class| {
-                if (classMatch(class, string, self.str_ptr)) {
+                if (isClass(class, string, self.str_ptr)) {
                     try self.incrementStrPtr(1);
                 } else {
                     if (!try self.backtrack(.{})) {
@@ -547,11 +547,8 @@ fn backtrack(self: *@This(), options: BacktrackOptions) !bool { // Returns false
     return false;
 }
 
-fn classMatch(class: u256, string: []const u8, index: usize) bool {
-    if (index >= string.len) {
-        return false;
-    }
-    return ((@as(u256, 1) << string[index]) & class) != 0;
+inline fn isClass(class: u256, string: []const u8, index: usize) bool {
+    return index < string.len and ((@as(u256, 1) << string[index]) & class) != 0;
 }
 
 // These functions assume bounds checks have already been done and will return false for out-of-bounds checks.
