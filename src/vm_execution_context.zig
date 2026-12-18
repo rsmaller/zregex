@@ -187,15 +187,36 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                     }
                 }
             },
-            .match_start_anchor => {
+            .match_line_start_anchor => {
                 if (!isStartAnchor(self.string, self.str_ptr)) {
                     if (!try self.backtrack(.{})) {
                         return null;
                     }
                 }
             },
-            .match_end_anchor => {
+            .match_line_end_anchor => {
                 if (!isEndAnchor(self.string, self.str_ptr)) {
+                    if (!try self.backtrack(.{})) {
+                        return null;
+                    }
+                }
+            },
+            .match_global_start_anchor => {
+                if (self.str_ptr != 0) {
+                    if (!try self.backtrack(.{})) {
+                        return null;
+                    }
+                }
+            },
+            .match_global_end_anchor => {
+                if (self.str_ptr < self.string.len) {
+                    if (!try self.backtrack(.{})) {
+                        return null;
+                    }
+                }
+            },
+            .match_loose_global_end_anchor => {
+                if (!isLooseEndAnchor(string, self.str_ptr)) {
                     if (!try self.backtrack(.{})) {
                         return null;
                     }
@@ -593,11 +614,19 @@ inline fn isAny(string: []const u8, index: usize) bool {
 }
 
 inline fn isStartAnchor(string: []const u8, index: usize) bool {
-    return index == 0 or string[index - 1] == '\n';
+    return index == 0 or string[index - 1] == '\n' or string[index - 1] == '\r';
 }
 
 inline fn isEndAnchor(string: []const u8, index: usize) bool {
-    return index == string.len or ((index + 1) < string.len and string[index + 1] == '\n');
+    return index == string.len or ((index + 1) < string.len and 
+        (string[index + 1] == '\n' or string[index + 1] == '\r'));
+}
+
+inline fn isLooseEndAnchor(string: []const u8, index: usize) bool {
+    return index == string.len 
+        or (index + 2 == string.len and string[index] == '\r' and string[index + 1] == '\n')
+        or (index + 1 == string.len and string[index] == '\n')
+        or (index + 1 == string.len and string[index] == '\r');
 }
 
 const BacktrackOptions = struct {

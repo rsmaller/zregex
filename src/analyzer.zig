@@ -304,7 +304,7 @@ fn assertRepetitionAllowance(atom: *ast_types.ASTNode) !void {
         },
         .atom => |leaf| {
             switch (leaf.atom) {
-                .end_anchor, .start_anchor, .word_boundary => {
+                .line_end_anchor, .line_start_anchor, .word_boundary => {
                     return core_types.AnalysisError.InvalidRepetition;
                 },
                 else => {},
@@ -431,7 +431,7 @@ pub fn matchRequirementRange(ast: *const ast_types.ASTNode, mapping: core_types.
         },
         .atom => |leaf| {
             switch (leaf.atom) {
-                .word_boundary, .start_anchor, .end_anchor => {
+                .word_boundary, .line_start_anchor, .line_end_anchor => {
                     return repetition_types.RepetitionRangeType{ .min = 0, .max = .{ .bounded = 0 } };
                 },
                 .backref => {

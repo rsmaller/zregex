@@ -328,11 +328,20 @@ fn parseAtom(allocator: anytype, scanner: *ScanContext, char_to_set: u8, metacha
                 'B' => {
                     atom_result = .{ .atom = .word_boundary, .inverted = true };
                 },
-                '^', 'A' => {
-                    atom_result = .{ .atom = .start_anchor, .inverted = false };
+                'A' => {
+                    atom_result = .{ .atom = .global_start_anchor, .inverted = false };
                 },
-                '$', 'Z' => {
-                    atom_result = .{ .atom = .end_anchor, .inverted = false };
+                'z' => {
+                    atom_result = .{ .atom = .global_end_anchor, .inverted = false }; 
+                },
+                'Z' => {
+                    // To be determined
+                },
+                '^' => {
+                    atom_result = .{ .atom = .line_start_anchor, .inverted = false };
+                },
+                '$' => {
+                    atom_result = .{ .atom = .line_end_anchor, .inverted = false };
                 },
                 '.' => {
                     atom_result = .{ .atom = .any, .inverted = false };
@@ -427,7 +436,7 @@ fn isNonEscapedMetacharacter(character: u8) bool {
 
 fn isEscapedMetacharacter(character: u8) bool {
     switch (character) {
-        'A', 'b', 'B', 'd', 'D', 'k', 's', 'S', 'w', 'W', 'Z', '0'...'9' => {
+        'A', 'b', 'B', 'd', 'D', 'k', 's', 'S', 'w', 'W', 'z', 'Z', '0'...'9' => {
             return true;
         },
         else => {

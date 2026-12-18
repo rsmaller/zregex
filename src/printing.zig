@@ -90,13 +90,23 @@ pub fn printBytecode(out_interface: anytype, pattern: core_types.Pattern) void {
                 absorbError(out_interface.print("MATCH_ANY\n", .{}));
 
             },
-            .match_end_anchor => {
-                absorbError(out_interface.print("MATCH_END_ANCHOR\n", .{}));
+            .match_line_end_anchor => {
+                absorbError(out_interface.print("MATCH_LINE_END_ANCHOR\n", .{}));
 
             },
-            .match_start_anchor => {
-                absorbError(out_interface.print("MATCH_START_ANCHOR\n", .{}));
+            .match_line_start_anchor => {
+                absorbError(out_interface.print("MATCH_LINE_START_ANCHOR\n", .{}));
 
+            },
+            .match_global_end_anchor => {
+                absorbError(out_interface.print("MATCH_GLOBAL_END_ANCHOR\n", .{}));
+
+            },
+            .match_global_start_anchor => {
+                absorbError(out_interface.print("MATCH_GLOBAL_START_ANCHOR\n", .{}));
+            },
+            .match_loose_global_end_anchor => {
+                absorbError(out_interface.print("MATCH_LOOSE_GLOBAL_END_ANCHOR\n", .{}));
             },
             .match_word_boundary => {
                 absorbError(out_interface.print("MATCH_WORD_BOUNDARY\n", .{}));

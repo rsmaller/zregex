@@ -96,8 +96,20 @@ fn ToLiteralInstruction(leaf: ast_types.AtomNode) !instruction_types.Instruction
         .any => {
             ret = .match_any;
         },
-        .end_anchor => {
-            ret = .match_end_anchor;
+        .line_start_anchor => {
+            ret = .match_line_start_anchor;
+        },
+        .line_end_anchor => {
+            ret = .match_line_end_anchor;
+        },
+        .global_start_anchor => {
+            ret = .match_global_start_anchor;
+        },
+        .global_end_anchor => {
+            ret = .match_global_end_anchor;
+        },
+        .loose_global_end_anchor => {
+            ret = .match_loose_global_end_anchor;
         },
         .word_boundary => {
             ret = .match_word_boundary;
@@ -113,9 +125,6 @@ fn ToLiteralInstruction(leaf: ast_types.AtomNode) !instruction_types.Instruction
         },
         .whitespace => {
             ret = .{ .match_whitespace = leaf.inverted };
-        },
-        .start_anchor => {
-            ret = .match_start_anchor;
         },
         .backref, .range => {
             return core_types.CodegenError.InvalidLiteral;
@@ -267,7 +276,8 @@ fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions
                     .word => {
                         mask_change_val = ALPHANUM_MASK;
                     },
-                    .word_boundary, .start_anchor, .end_anchor, .any, .backref => {
+                    .word_boundary, .line_start_anchor, .line_end_anchor, .global_start_anchor, .global_end_anchor, 
+                    .loose_global_end_anchor, .any, .backref => {
                         return core_types.CodegenError.InvalidClassChild;
                     },
                     .whitespace => {
