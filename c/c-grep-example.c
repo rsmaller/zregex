@@ -1,5 +1,6 @@
 #include "../include/zregex.h"
 #include <stdio.h>
+#include <time.h>
 
 int main(int argc, char **argv) {
     if (argc < 3) {
@@ -17,18 +18,26 @@ int main(int argc, char **argv) {
     printf("\nBytecode:\n");
     zregex_print_bytecode(compiled_pattern);
     printf("\nMatch against file %s:\n", file_to_match);
-    FILE *file = fopen(file_to_match, "rb");
-    if (file == NULL)
-    {
+    FILE *file = NULL;
+    fopen_s(&file, file_to_match, "rb");
+    if (file == NULL) {
         printf("File not found!\n");
         return -1;
     }
+    clock_t t = clock();
     MultiMatch *my_match = zregex_match_all_file(compiled_pattern, file);
+    t = clock() - t;
     fclose(file);
-    for (size_t i=0; i<my_match->len; i++) {
-        zregex_print_match(my_match->matches[i]);
+    if (my_match != NULL) {
+        for (size_t i=0; i<my_match->len; i++) {
+            printf("MATCH:\n");
+            zregex_print_match(my_match->matches[i]);
+            printf("\n\n");
+        }
+    } else {
+        printf("<NULL>\n");
     }
-
+    printf("Match time: %f ms\n", ((double)t) / CLOCKS_PER_SEC * 1000);
 
     // All defer statements down here!
     if (my_match != NULL) {

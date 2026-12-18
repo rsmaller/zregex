@@ -44,7 +44,6 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
-
     // ZRegex internal modules.
     const zregex_mod = b.addModule("zregex", .{
         .root_source_file = b.path("src/root.zig"),

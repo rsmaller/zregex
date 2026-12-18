@@ -37,7 +37,9 @@ pub fn main(init: std.process.Init) !void {
     zregex.printBytecode(stdout, compiled_pattern);
     try stdout.print("\nMatch against file {s}:\n", .{file_to_match});
     try stdout.flush();
-    const my_matches = try compiled_pattern.matchAllFile(allocator, custom_file_io.getFileReader(init.io, file));
+    const start = std.Io.Clock.Timestamp.now(init.io, .awake);
+    const my_matches = try compiled_pattern.matchAllFile(allocator, @constCast(&file.reader(init.io, &.{})));
+    const end = std.Io.Clock.Timestamp.now(init.io, .awake);
     defer {
         if (my_matches) |matches| {
             zregex.deinitMatches(allocator, matches);
@@ -50,5 +52,6 @@ pub fn main(init: std.process.Init) !void {
             try stdout.print("\n\n", .{});
         }
     }
+    try stdout.print("Match time: {d} ms\n", .{@as(f128, start.durationTo(end).raw.toNanoseconds()) / 1000000.0});
     try stdout.flush(); // Don't forget to flush!
 }

@@ -43,7 +43,8 @@ pub const Pattern = struct {
     allocator: std.mem.Allocator,
     /// Grabs the first unanchored match in a file.
     pub fn matchFile(self: *const Pattern, allocator: anytype, file_reader: *std.Io.File.Reader) !?Match {
-        const file_buf = try file_reader.interface.readAllocAll(allocator, try file_reader.getSize());
+        const file_size = try file_reader.getSize();
+        const file_buf = try file_reader.interface.readAllocAll(allocator, file_size);
         defer allocator.free(file_buf);
         return try vm.match(allocator, self, file_buf);
     }
@@ -57,7 +58,8 @@ pub const Pattern = struct {
     }
     /// Returns every non-overlapping match in a file, matched from left to right.
     pub fn matchAllFile(self: *const Pattern, allocator: anytype, file_reader: *std.Io.File.Reader) !?[]Match {
-        const file_buf = try file_reader.interface.readAllocAll(allocator, try file_reader.getSize());
+        const file_size = try file_reader.getSize();
+        const file_buf = try file_reader.interface.readAllocAll(allocator, file_size);
         defer allocator.free(file_buf);
         return try vm.matchAll(allocator, self, file_buf);
     }

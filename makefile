@@ -14,7 +14,7 @@ default: all
 all: zig-lib c
 
 zig-lib:
-	zig build
+	zig build -Doptimize=ReleaseFast
 
 c: ./c/c-example.c ./c/c-grep-example.c zig-lib
 	mkdir -p c-out

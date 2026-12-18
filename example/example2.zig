@@ -26,7 +26,9 @@ pub fn main(init: std.process.Init) !void {
     cabi.zregex_print_bytecode(compiled_pattern);
     try stdout.print("\nMatch against string {s}:\n", .{string_to_match});
     try stdout.flush();
+    const start = std.Io.Clock.Timestamp.now(init.io, .awake);
     const my_match = cabi.zregex_match(compiled_pattern, string_to_match);
+    const end = std.Io.Clock.Timestamp.now(init.io, .awake);
     defer {
         if (my_match != null) {
             cabi.zregex_destroy_match(my_match);
@@ -34,5 +36,6 @@ pub fn main(init: std.process.Init) !void {
     }
     cabi.zregex_print_test_match(my_match);
     cabi.zregex_print_match(my_match);
+    try stdout.print("Match time: {d} ms\n", .{@as(f128, start.durationTo(end).raw.toNanoseconds()) / 1000000.0});
     try stdout.flush(); // Don't forget to flush!
 }

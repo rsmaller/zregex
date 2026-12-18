@@ -109,7 +109,8 @@ pub fn match(allocator: anytype, pattern: *const core_types.Pattern, string: []c
         main_context.current_group_ptr = null;
         if (main_context.auto_skip_char) |char| {
             if (string[test_start_ptr] != char) {
-                continue;
+                test_start_ptr += std.mem.findScalar(u8, string[test_start_ptr..], char) orelse break;
+                main_context.str_ptr = test_start_ptr;
             }
         }
         if (main_context.auto_skip_str) |str| {
@@ -147,7 +148,8 @@ pub fn matchAll(allocator: anytype, pattern: *const core_types.Pattern, string: 
         main_context.current_group_ptr = null;
         if (main_context.auto_skip_char) |char| {
             if (string[test_start_ptr] != char) {
-                continue;
+                test_start_ptr += std.mem.findScalar(u8, string[test_start_ptr..], char) orelse break;
+                main_context.str_ptr = test_start_ptr;
             }
         }
         if (main_context.auto_skip_str) |str| {

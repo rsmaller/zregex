@@ -38,7 +38,9 @@ pub fn main(init: std.process.Init) !void {
     zregex.printBytecode(stdout, compiled_pattern);
     try stdout.print("\nMatch against string {s}:\n", .{string_to_match});
     try stdout.flush();
+    const start = std.Io.Clock.Timestamp.now(init.io, .awake);
     var my_match = try compiled_pattern.match(allocator, string_to_match);
+    const end = std.Io.Clock.Timestamp.now(init.io, .awake);
     defer {
         if (my_match) |_| {
             my_match.?.deinit();
@@ -46,5 +48,6 @@ pub fn main(init: std.process.Init) !void {
     }
     zregex.printTestMatch(stdout, my_match);
     zregex.printMatch(stdout, my_match);
+    try stdout.print("Match time: {d} ms\n", .{@as(f128, start.durationTo(end).raw.toNanoseconds()) / 1000000.0});
     try stdout.flush(); // Don't forget to flush!
 }

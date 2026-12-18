@@ -15,7 +15,7 @@ pub fn genericFileOpen(io: std.Io, filename: []const u8) !std.Io.File {
 /// meant to be used for tasks like grabbing a reader for the sole
 /// purpose of calling readAllocAll() on part or all of a file, and
 /// so on.
-pub fn getFileReader(io: std.Io, file: std.Io.File) *std.Io.File.Reader {
+pub fn getFileReader(io: std.Io, file: *const std.Io.File) *std.Io.File.Reader {
     return @constCast(&file.reader(io, &.{}));
 }
 
