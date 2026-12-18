@@ -352,7 +352,7 @@ fn parseAtom(allocator: anytype, scanner: *ScanContext, char_to_set: u8, metacha
                         return core_types.ParsingError.TokenNotFound;
                     }
                     const name_alloc = try allocator.dupe(u8, name);
-                    atom_result = .{ .atom = .{ .backref_name = name_alloc, }, .inverted = false };
+                    atom_result = .{ .atom = .{ .backref = .{ .name = name_alloc }, }, .inverted = false };
  
                 },
                 '0'...'9' => { // Parse an ID backreference.
@@ -364,7 +364,7 @@ fn parseAtom(allocator: anytype, scanner: *ScanContext, char_to_set: u8, metacha
                     } else {
                         return core_types.ParsingError.TokenNotFound;
                     }
-                    atom_result = .{ .atom = .{ .backref_id = num }, .inverted = false };
+                    atom_result = .{ .atom = .{ .backref = .{ .id = num } }, .inverted = false };
                 },
                 '(', ')', '[', ']', '{', '}', '|', '+', '*', '?' => {
                     return core_types.ParsingError.TokenNotFound;

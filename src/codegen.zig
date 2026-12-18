@@ -117,7 +117,7 @@ fn ToLiteralInstruction(leaf: ast_types.AtomNode) !instruction_types.Instruction
         .start_anchor => {
             ret = .match_start_anchor;
         },
-        .backref_id, .backref_name, .range => {
+        .backref, .range => {
             return core_types.CodegenError.InvalidLiteral;
         },
     }
@@ -143,12 +143,16 @@ fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions
         },
         .atom => |leaf| {
             switch (leaf.atom) {
-                .backref_id => |id| { // Backreferences are handled as leaf nodes because of where they are handled in parsing; they do not correspond to a literal in bytecode.
-                    _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, .{ .backref = id }, instruction_ptr);
-                },
-                .backref_name => |name| {
-                    const id = head_ptr.map.name_to_id_map.get(name) orelse return core_types.CodegenError.BadAnalysis;
-                    _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, .{ .backref = id, }, instruction_ptr);
+                .backref => |ref| {
+                    switch (ref) {
+                        .id => |id| {
+                            _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, .{ .backref = id }, instruction_ptr);
+                        },
+                        .name => |name| {
+                            const id = head_ptr.map.name_to_id_map.get(name) orelse return core_types.CodegenError.BadAnalysis;
+                            _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, .{ .backref = id, }, instruction_ptr);
+                        }
+                    }
                 },
                 else => {
                     _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, try ToLiteralInstruction(leaf), instruction_ptr);
@@ -263,7 +267,7 @@ fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions
                     .word => {
                         mask_change_val = ALPHANUM_MASK;
                     },
-                    .word_boundary, .start_anchor, .end_anchor, .any, .backref_id, .backref_name => {
+                    .word_boundary, .start_anchor, .end_anchor, .any, .backref => {
                         return core_types.CodegenError.InvalidClassChild;
                     },
                     .whitespace => {

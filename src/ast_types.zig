@@ -71,8 +71,12 @@ pub const GroupNode = struct {
 pub const AtomNode = struct {
     atom: union(enum) {
         true_literal: u8,
-        backref_id: usize,
-        backref_name: []const u8,
+        backref: union(enum) {
+            name: []const u8,
+            id: usize,
+        },
+        // backref_id: usize,
+        // backref_name: []const u8,
         digit: void,
         word: void,
         word_boundary: void,
@@ -104,14 +108,21 @@ pub const AtomNode = struct {
                     return false;
                 }
             },
-            .backref_id => |id| {
-                if (id != other.atom.backref_id) {
+            .backref => |ref| {
+                if (std.meta.activeTag(ref) != std.meta.activeTag(other.atom.backref)) {
                     return false;
                 }
-            },
-            .backref_name => |name| {
-                if (!std.mem.eql(u8, name, other.atom.backref_name)) {
-                    return false;
+                switch (ref) {
+                    .name => |name| {
+                        if (!std.mem.eql(u8, name, other.atom.backref.name)) {
+                            return false;
+                        }
+                    },
+                    .id => |id| {
+                        if (id != other.atom.backref.id) {
+                            return false;
+                        }
+                    }
                 }
             },
             else => {},
@@ -241,8 +252,13 @@ pub const ASTNode = union(enum) {
             },
             .atom => |*atom| { // Right now, only have to duplicate backref name. If changed, make sure deep copy respects that!
                 switch (atom.atom) {
-                    .backref_name => |name| {
-                       atom.atom.backref_name = try allocator.dupe(u8, name); // duplicate backref name.
+                    .backref => |*ref| {
+                        switch (ref.*) {
+                            .name => |*name| {
+                                name.* = try allocator.dupe(u8, name.*); // duplicate backref name.
+                            },
+                            else => {}
+                        }
                     },
                     else => {},
                 }
@@ -329,8 +345,13 @@ pub const ASTNode = union(enum) {
         switch (self.*) {
             .atom => |atom| {
                 switch(atom.atom) {
-                    .backref_name => |name| {
-                        allocator.free(name);
+                    .backref => |ref| {
+                        switch (ref) {
+                            .name => |name| {
+                                allocator.free(name);
+                            },
+                            else => {}
+                        } 
                     },
                     else => {},
                 }

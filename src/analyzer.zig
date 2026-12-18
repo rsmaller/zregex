@@ -259,14 +259,18 @@ fn groupIDAnalyze(ast: *ast_types.ASTNode, group_count: usize, name_map: core_ty
         },
         .atom => |atom| {
             switch(atom.atom) {
-                .backref_id => |id| {
-                    if (id >= group_count) {
-                        return core_types.AnalysisError.InvalidGroupID;
-                    }
-                },
-                .backref_name => |name| {
-                    if (!name_map.name_to_id_map.contains(name)) {
-                        return core_types.AnalysisError.InvalidGroupName;
+                .backref => |ref| {
+                    switch (ref) {
+                        .name => |name| {
+                            if (!name_map.name_to_id_map.contains(name)) {
+                                return core_types.AnalysisError.InvalidGroupName;
+                            }
+                        },
+                        .id => |id| {
+                            if (id >= group_count) {
+                                return core_types.AnalysisError.InvalidGroupID;
+                            }
+                        }
                     }
                 },
                 else => {},
@@ -430,7 +434,7 @@ pub fn matchRequirementRange(ast: *const ast_types.ASTNode, mapping: core_types.
                 .word_boundary, .start_anchor, .end_anchor => {
                     return repetition_types.RepetitionRangeType{ .min = 0, .max = .{ .bounded = 0 } };
                 },
-                .backref_name, .backref_id => {
+                .backref => {
                     return core_types.AnalysisError.UnknownLength;
                 },
                 else => {
@@ -739,6 +743,9 @@ fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), 
         },
         .concatenation => |concat| {
             for (concat.parts) |item| {
+                if (concat_broken.*) { // Prevent further traversal if concatenation has already been broken.
+                    return;
+                }
                 if (isTrueLiteral(item)) {
                     try string_builder.append(allocator, item.atom.atom.true_literal);
                 } else if (canContainTrueLiteralStart(item)) {
@@ -746,6 +753,7 @@ fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), 
                         var temp_string_builder = try std.ArrayList(u8).initCapacity(allocator, 1);
                         defer temp_string_builder.deinit(allocator);
                         try traverseASTForPrefix(allocator, &temp_string_builder, item.repetition.child, mapping, group_ast_stack, concat_broken);
+                        std.debug.print("Temp str builder items is {s}\n", .{temp_string_builder.items});
                         if (isEqualMaxBound(.{ .bounded = temp_string_builder.items.len}, // if entire repetition is within prefix
                             (try matchRequirementRange(item.repetition.child, mapping, group_ast_stack)).max)){
                             for (0..item.repetition.reps.min) |_| {
