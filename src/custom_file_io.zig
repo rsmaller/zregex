@@ -11,14 +11,6 @@ pub fn genericFileOpen(io: std.Io, filename: []const u8) !std.Io.File {
     return file;
 }
 
-/// Syntactic sugar for getting a file reader with an empty buffer;
-/// meant to be used for tasks like grabbing a reader for the sole
-/// purpose of calling readAllocAll() on part or all of a file, and
-/// so on.
-pub fn getFileReader(io: std.Io, file: *const std.Io.File) *std.Io.File.Reader {
-    return @constCast(&file.reader(io, &.{}));
-}
-
 /// Reads an entire file into a heap buffer. Warning: this is not designed for huge files!
 pub fn readFileBuf(allocator: anytype, io: std.Io, filename: []const u8) ![]const u8 {
     var file = genericFileOpen(io, filename);
