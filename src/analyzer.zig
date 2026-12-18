@@ -753,7 +753,6 @@ fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), 
                         var temp_string_builder = try std.ArrayList(u8).initCapacity(allocator, 1);
                         defer temp_string_builder.deinit(allocator);
                         try traverseASTForPrefix(allocator, &temp_string_builder, item.repetition.child, mapping, group_ast_stack, concat_broken);
-                        std.debug.print("Temp str builder items is {s}\n", .{temp_string_builder.items});
                         if (isEqualMaxBound(.{ .bounded = temp_string_builder.items.len}, // if entire repetition is within prefix
                             (try matchRequirementRange(item.repetition.child, mapping, group_ast_stack)).max)){
                             for (0..item.repetition.reps.min) |_| {
