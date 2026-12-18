@@ -335,7 +335,7 @@ fn parseAtom(allocator: anytype, scanner: *ScanContext, char_to_set: u8, metacha
                     atom_result = .{ .atom = .global_end_anchor, .inverted = false }; 
                 },
                 'Z' => {
-                    // To be determined
+                    atom_result = .{ .atom = .loose_global_end_anchor, .inverted = false }; 
                 },
                 '^' => {
                     atom_result = .{ .atom = .line_start_anchor, .inverted = false };
