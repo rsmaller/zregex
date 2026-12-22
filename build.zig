@@ -44,6 +44,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    const zalloc = b.dependency("zalloc", .{});
     // ZRegex internal modules.
     const zregex_mod = b.addModule("zregex", .{
         .root_source_file = b.path("src/root.zig"),
@@ -84,6 +85,18 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "zregex", .module = zregex_mod },
+            },
+        }),
+    });
+    const exe_custom_alloc = b.addExecutable(.{
+        .name = "example-custom-alloc",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("example/example.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "zregex", .module = zregex_mod },
+                .{ .name = "zalloc", .module = zalloc.module("zalloc") },
             },
         }),
     });
@@ -137,7 +150,7 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(exe3);
     b.installArtifact(exe4);
     b.installArtifact(exe5);
-
+    b.installArtifact(exe_custom_alloc);
     // Tests.
     const test_filter = b.option([]const u8, "test-filter", "The target test to run.");
     const exe_tests = b.addTest(.{
