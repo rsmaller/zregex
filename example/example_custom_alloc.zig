@@ -5,6 +5,11 @@ const zalloc = @import("zalloc");
 const builtin = @import("builtin");
 const debug_enabled = builtin.mode == .debug;
 
+const MyType = struct {
+    tester: []const u8,
+    thing2: u8,
+};
+
 pub fn main(init: std.process.Init) !void {
     const fixed_alloc_buffer_size: comptime_int = 65536;
     var fixed_alloc_buffer: [fixed_alloc_buffer_size]u8 align(32) = undefined;
@@ -19,14 +24,14 @@ pub fn main(init: std.process.Init) !void {
     var stdout_buffer: [1024]u8 = undefined;
     var stdout_writer = std.Io.File.stdout().writer(init.io, &stdout_buffer);
     const stdout = &stdout_writer.interface;
-    const string_to_match = "john.doe@gmail.com";
-    // const pattern = args[1];
+    const string_to_match = args[2];
+    const pattern = args[1];
     try stdout.print("Using allocator type {s}\n", .{@typeName(@TypeOf(allocator))});
     try stdout.print("Size of fixed alloc buffer: {d}\n", .{fixed_alloc_buffer.len});
-    // try stdout.print("String: {s}, Pattern: {s}\n", .{ string_to_match, pattern }); // So string and pattern print before errors.
+    try stdout.print("String: {s}, Pattern: {s}\n", .{ string_to_match, pattern }); // So string and pattern print before errors.
     try stdout.flush();
-    var compiled_pattern = try zregex.compile(allocator, "hmmmmm");
-    //defer compiled_pattern.deinit();
+    var compiled_pattern = try zregex.compile(allocator, pattern);
+    defer compiled_pattern.deinit();
     try stdout.print("AST:\n", .{});
     zregex.printAST(stdout, compiled_pattern, .{ .show_match_width = true });
     try stdout.flush();

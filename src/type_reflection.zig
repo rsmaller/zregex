@@ -249,7 +249,7 @@ pub fn assertTypeEquality(comptime a: type, comptime b: type) void {
     @compileError("Expected type " ++ @typeName(a) ++ " but found " ++ @typeName(b));
 }
 
-// -------------------- Extern Struct Factory Functions --------------------
+// -------------------- Experimental: Extern Struct Factory Functions --------------------
 
 /// Inspects a type and returns true if it must be transformed to be used as an extern type.
 /// Returns false if the type is extern-able as is, and returns null if the type does not 
@@ -263,26 +263,26 @@ pub fn needsExternConversion(comptime T: type) ?bool {
             }
             return info.layout != .@"extern";
         },
-        .@"enum" => |info| {
-            return info.tag_type == void;
+        .@"enum" => {
+            return true;
         },
         .@"union" => |info| {
             if (info.layout == .@"packed") {
                 return null;
             }
-            return info.layout != .@"extern";
+            return info.layout != .@"extern" and info.tag_type != null;
         },
         .pointer => |info| {
             return info.size == .slice;
         },
-        .bool, .comptime_float, .comptime_int, .int, .float, .enum_literal => {
+        .bool, .comptime_float, .comptime_int, .int, .float, .enum_literal, .void => {
             return false;
         }, 
         .optional => |opt| {
             if (@typeInfo(opt.child) == .pointer and @typeInfo(opt.child).pointer.size != .slice) {
                 return false;
             }
-            return null;
+            return true;
         },
         else => {
             return null;
@@ -295,7 +295,6 @@ pub fn ExternedStruct(comptime T: type) type { comptime {
     if (!(needsExternConversion(T) orelse @compileError("Type " ++ @typeName(T) ++ " has no meaningful extern representation"))) return T;
     switch (t_type_info) {
         .@"struct" => |str| {
-            //var field_name_list: [str.field_names.len] [:0]const u8 = undefined;
             var field_type_list: [str.field_types.len]type = undefined;
             for (str.field_types, 0..) |field_type, i| {
                 field_type_list[i] = ExternedStruct(field_type);
@@ -314,7 +313,7 @@ pub fn ExternedStruct(comptime T: type) type { comptime {
                     .@"extern", null, uni.field_names, &union_field_type_list, uni.field_attrs
                 );
                 const field_type_list: [2]type = .{u64, union_type};
-                const field_name_list: [2][:0]const u8 = .{"__tag", "union_data"};
+                const field_name_list: [2][:0]const u8 = .{"tag", "union_data"};
                 const field_attr_list: [2]lang.Type.Struct.FieldAttributes = .{ .{ .@"align" = null }, .{ .@"align" = null } };
                 return @Struct(
                     .@"extern", null, &field_name_list, &field_type_list, &field_attr_list
@@ -330,18 +329,94 @@ pub fn ExternedStruct(comptime T: type) type { comptime {
             }
         },
         .pointer => |ptr| { // Pointer area only reached if ptr is a slice.
-            const field_type_list: [2]type = .{[*]ptr.child, usize};
+            var field_type_list: [2]type = undefined;
+            if (ptr.attrs.@"const") {
+                field_type_list = .{[*]const ptr.child, usize};
+            } else {
+                field_type_list = .{[*]ptr.child, usize};
+            }
             const field_name_list: [2][:0] const u8 = .{"ptr", "len"};
             const field_attr_list: [2]lang.Type.Struct.FieldAttributes = .{ .{ .@"align" = null }, .{ .@"align" = null } };
             return @Struct(
                 .@"extern", null, &field_name_list, &field_type_list, &field_attr_list
             );
         },
-        .bool, .comptime_float, .comptime_int, .int, .float, .enum_literal => {
+        .optional => |opt| { // This is only reached if the child is a slice ptr or non ptr.
+            var field_type_list: [2]type = .{ExternedStruct(opt.child), bool};
+            const field_name_list: [2][:0] const u8 = .{"data", "present"};
+            const field_attr_list: [2]lang.Type.Struct.FieldAttributes = .{ .{ .@"align" = null }, .{ .@"align" = null } };
+            return @Struct(
+                .@"extern", null, &field_name_list, &field_type_list, &field_attr_list
+            );
+        },
+        .@"enum" => {
+            return u64;
+        },
+        .bool, .comptime_float, .comptime_int, .int, .float, .enum_literal, .void => {
             return T;
         }, 
         else => {
             @compileError("Type " ++ @typeName(T) ++ " cannot be converted to an extern representation");
         },
     }}
+}
+
+pub fn toExternData(data: anytype) ExternedStruct(@TypeOf(data)) {
+     var result: ExternedStruct(@TypeOf(data)) = undefined;
+     switch (@typeInfo(@TypeOf(data))) {
+        .@"struct" => |str| {
+            inline for (str.field_names) |name| {
+                @field(result, name) = toExternData(@field(data,name));
+            }
+        },
+        .@"union" => {
+            switch (data) { 
+                inline else => |payload, tag| {
+                    @field(result.union_data, @tagName(tag)) = toExternData(payload);
+                }
+            }
+            result.tag = @intFromEnum(std.meta.activeTag(data));
+        },
+        .pointer => |ptr| {
+            switch(ptr.size) {
+                .slice => {
+                    result.ptr = data.ptr;
+                    result.len = data.len;
+                }, 
+                else => {
+                    result = data;
+                },
+            } 
+        },
+        .optional => |opt| {
+            switch(@typeInfo(opt.child)) {
+                .pointer => |ptr| {
+                    switch (ptr.size) {
+                        .slice => {
+                            result.present = data != null;
+                            if (data) |non_null_data| {
+                                result.data = toExternData(non_null_data);
+                            } else {
+                                result.data = undefined;
+                            }
+                        },
+                        else => {
+                            result = data;
+                        }
+                    }
+                },
+                else => {
+                    result.present = data != null;
+                    result.data = data orelse undefined;
+                }
+            }
+        },
+        .@"enum" => {
+            result = @intFromEnum(data);
+        },
+        else => {
+            result = data;
+        }
+     }
+     return result;
 }
