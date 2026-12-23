@@ -4,7 +4,7 @@ const type_reflection = @import("type_reflection.zig");
 const vm = @import("vm.zig");
 
 // Imported types from sorted files.
-const ast_types = @import("ast_types.zig");
+pub const ast_types = @import("ast_types.zig");
 const instruction_types = @import("instruction_types.zig");
 
 pub const NameIDMap = struct {

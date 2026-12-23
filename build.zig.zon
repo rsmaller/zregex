@@ -7,8 +7,8 @@
             .hash = "translate_c-2.0.0-Q_BUWltOBwA0229IE8wwSxxGzOxyRso3hvcb1nN8oJX_",
         },
         .zalloc = .{
-            .url = "git+https://github.com/rsmaller/zalloc?ref=HEAD#0a112085574fc0910abd66a06dadcb3852367b14",
-            .hash = "zalloc-0.0.0-oS8NXp1GAAAVlkbWaOZmVPLhGLIRAwNeHU57nh8rarbR",
+            .url = "git+https://github.com/rsmaller/zalloc.git?ref=HEAD#c94ab17567f1dde373726fe6cc1a69e4e0bee5ca",
+            .hash = "zalloc-0.0.0-oS8NXpVEAABSl-UuHCC1ZT9ekPHTPbMk2WozhMH2LFOw",
         },
     },
     .minimum_zig_version = "0.17.0",

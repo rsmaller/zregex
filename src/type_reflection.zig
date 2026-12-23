@@ -1,4 +1,5 @@
 const std = @import("std");
+const lang = std.lang;
 
 // -------------------- Pointer and Optional Indirection Functions --------------------
 
@@ -246,4 +247,101 @@ pub fn genericEqualityDispatch(a: anytype, b: anytype) bool {
 pub fn assertTypeEquality(comptime a: type, comptime b: type) void {
     if (a == b) return;
     @compileError("Expected type " ++ @typeName(a) ++ " but found " ++ @typeName(b));
+}
+
+// -------------------- Extern Struct Factory Functions --------------------
+
+/// Inspects a type and returns true if it must be transformed to be used as an extern type.
+/// Returns false if the type is extern-able as is, and returns null if the type does not 
+/// have a meaningful extern representation.
+pub fn needsExternConversion(comptime T: type) ?bool {
+    const t_type_info = @typeInfo(T);
+    switch (t_type_info) {
+        .@"struct" => |info| {
+            if (info.layout == .@"packed") {
+                return null;
+            }
+            return info.layout != .@"extern";
+        },
+        .@"enum" => |info| {
+            return info.tag_type == void;
+        },
+        .@"union" => |info| {
+            if (info.layout == .@"packed") {
+                return null;
+            }
+            return info.layout != .@"extern";
+        },
+        .pointer => |info| {
+            return info.size == .slice;
+        },
+        .bool, .comptime_float, .comptime_int, .int, .float, .enum_literal => {
+            return false;
+        }, 
+        .optional => |opt| {
+            if (@typeInfo(opt.child) == .pointer and @typeInfo(opt.child).pointer.size != .slice) {
+                return false;
+            }
+            return null;
+        },
+        else => {
+            return null;
+        }
+    }
+}
+
+pub fn ExternedStruct(comptime T: type) type { comptime {
+    const t_type_info = @typeInfo(T);
+    if (!(needsExternConversion(T) orelse @compileError("Type " ++ @typeName(T) ++ " has no meaningful extern representation"))) return T;
+    switch (t_type_info) {
+        .@"struct" => |str| {
+            //var field_name_list: [str.field_names.len] [:0]const u8 = undefined;
+            var field_type_list: [str.field_types.len]type = undefined;
+            for (str.field_types, 0..) |field_type, i| {
+                field_type_list[i] = ExternedStruct(field_type);
+            }
+            return @Struct(
+                .@"extern", str.backing_integer, str.field_names, &field_type_list, str.field_attrs
+            );
+        },
+        .@"union" => |uni| {
+            if (uni.tag_type) |_| {
+                var union_field_type_list: [uni.field_types.len]type = undefined;
+                for (uni.field_types, 0..) |field_type, i| {
+                    union_field_type_list[i] = ExternedStruct(field_type);
+                }
+                const union_type = @Union(
+                    .@"extern", null, uni.field_names, &union_field_type_list, uni.field_attrs
+                );
+                const field_type_list: [2]type = .{u64, union_type};
+                const field_name_list: [2][:0]const u8 = .{"__tag", "union_data"};
+                const field_attr_list: [2]lang.Type.Struct.FieldAttributes = .{ .{ .@"align" = null }, .{ .@"align" = null } };
+                return @Struct(
+                    .@"extern", null, &field_name_list, &field_type_list, &field_attr_list
+                );
+            } else {
+                var field_type_list: [uni.field_types.len]type = undefined;
+                for (uni.field_types, 0..) |field_type, i| {
+                    field_type_list[i] = ExternedStruct(field_type);
+                }
+                return @Union(
+                    .@"extern", null, uni.field_names, &field_type_list, uni.field_attrs
+                );
+            }
+        },
+        .pointer => |ptr| { // Pointer area only reached if ptr is a slice.
+            const field_type_list: [2]type = .{[*]ptr.child, usize};
+            const field_name_list: [2][:0] const u8 = .{"ptr", "len"};
+            const field_attr_list: [2]lang.Type.Struct.FieldAttributes = .{ .{ .@"align" = null }, .{ .@"align" = null } };
+            return @Struct(
+                .@"extern", null, &field_name_list, &field_type_list, &field_attr_list
+            );
+        },
+        .bool, .comptime_float, .comptime_int, .int, .float, .enum_literal => {
+            return T;
+        }, 
+        else => {
+            @compileError("Type " ++ @typeName(T) ++ " cannot be converted to an extern representation");
+        },
+    }}
 }

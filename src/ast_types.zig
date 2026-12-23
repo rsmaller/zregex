@@ -222,7 +222,7 @@ pub const ASTNode = union(enum) {
     epsilon: void, // Generic empty node.
     failed_parse: void,
     /// Allows one to create simple void-valued tag nodes in-place.
-    pub fn create(allocator: anytype, comptime tag: anytype) !*@This() {
+    pub fn create(allocator: std.mem.Allocator, comptime tag: anytype) !*@This() {
         const ret = try allocator.create(@This());
         if (comptime @FieldType(@This(), @tagName(tag)) == void) { 
             ret.* = tag;
@@ -232,13 +232,13 @@ pub const ASTNode = union(enum) {
         return ret;
     }
     /// Allows one to create any AST node (with data) in-place.
-    pub fn createWithData(allocator: anytype, data: ASTNode) !*@This() {
+    pub fn createWithData(allocator: std.mem.Allocator, data: ASTNode) !*@This() {
         const ret = try allocator.create(@This());
         ret.* = data;
         return ret;
     }
     /// Returns a 1-to-1 copy of an AST using a recursive deep copy.
-    pub fn duplicate(self: *const ASTNode, allocator: anytype) !*@This() {
+    pub fn duplicate(self: *const ASTNode, allocator: std.mem.Allocator) !*@This() {
         const ret = try allocator.create(ASTNode);
         errdefer allocator.destroy(ret);
         ret.* = self.*; // Copy the entire node's data over and re-assign pointers after.
@@ -342,7 +342,7 @@ pub const ASTNode = union(enum) {
         }
         return true;
     }
-    pub fn deinit(self: *@This(), allocator: anytype) void {
+    pub fn deinit(self: *@This(), allocator: std.mem.Allocator) void {
         switch (self.*) {
             .atom => |atom| {
                 switch(atom.atom) {

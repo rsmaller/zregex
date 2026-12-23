@@ -54,3 +54,29 @@ test "equality" {
     try std.testing.expect(type_reflection.genericEqualityDispatch(one, two));
     try std.testing.expect(!type_reflection.genericEqualityDispatch(two, three));
 }
+
+ test {
+    const NonExternStruct = struct {
+        x: union(enum) {
+            y: u8,
+            z: []u8,
+        },    
+        y: u16,
+    };
+    const ExternStruct = extern struct {
+        x: extern struct {
+            __tag: u64,
+            union_data: extern union {
+                y: u8,
+                z: extern struct { 
+                    ptr: [*]u8, 
+                    len: usize,
+                }, 
+            }
+        },
+        y: u16,
+    };
+    @compileLog(@typeInfo(ExternStruct));
+    @compileLog(@typeInfo(type_reflection.ExternedStruct(NonExternStruct)));
+    try std.testing.expect(type_reflection.ExternedStruct(NonExternStruct) == ExternStruct);
+ }

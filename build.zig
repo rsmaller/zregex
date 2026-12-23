@@ -91,7 +91,7 @@ pub fn build(b: *std.Build) void {
     const exe_custom_alloc = b.addExecutable(.{
         .name = "example-custom-alloc",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("example/example.zig"),
+            .root_source_file = b.path("example/example_custom_alloc.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
