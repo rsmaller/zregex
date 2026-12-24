@@ -24,6 +24,10 @@ pub fn main(init: std.process.Init) !void {
     var stdout_buffer: [1024]u8 = undefined;
     var stdout_writer = std.Io.File.stdout().writer(init.io, &stdout_buffer);
     const stdout = &stdout_writer.interface;
+    // Basic test of printing an externed type.
+    // const TestType = zregex.type_reflection.ExternedStruct(zregex.core_types.ast_types.ASTNode);
+    // try zregex.type_reflection.printType(stdout, TestType);
+    // try stdout.flush();
     const string_to_match = args[2];
     const pattern = args[1];
     try stdout.print("Using allocator type {s}\n", .{@typeName(@TypeOf(allocator))});
