@@ -5,31 +5,44 @@ const zalloc = @import("zalloc");
 const builtin = @import("builtin");
 const debug_enabled = builtin.mode == .debug;
 
-const MyType = struct {
-    tester: []const u8,
-    thing2: u8,
-};
-
 pub fn main(init: std.process.Init) !void {
     const fixed_alloc_buffer_size: comptime_int = 65536;
     var fixed_alloc_buffer: [fixed_alloc_buffer_size]u8 align(32) = undefined;
     var AllocatorBackend = try zalloc.StackArenaAllocator(fixed_alloc_buffer_size, 32).init(&fixed_alloc_buffer, .{ .poison_memory = true });
     const allocator = AllocatorBackend.allocator();
-
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     defer init.arena.allocator().free(args);
     if (args.len < 3) {
         @panic("Please provide a string and pattern!");
     }
+
     var stdout_buffer: [1024]u8 = undefined;
     var stdout_writer = std.Io.File.stdout().writer(init.io, &stdout_buffer);
     const stdout = &stdout_writer.interface;
     // Basic test of printing an externed type.
     // const TestType = zregex.type_reflection.ExternedStruct(zregex.core_types.ast_types.ASTNode);
+    // comptime var item: TestType = undefined;
+    // comptime {
+    //     const comptime_buffer_size: comptime_int = 65536;
+    //     var comptime_buffer: [comptime_buffer_size]u8 align(32) = undefined;
+    //     var ComptimeAllocatorBackend = try zalloc.StackArenaAllocator(comptime_buffer_size, 32).init(&comptime_buffer, .{ .poison_memory = true });
+    //     const ct_allocator = ComptimeAllocatorBackend.allocator();
+    //     var test_arr = try ct_allocator.alloc(TestType, 1);
+    //     var atom_arr: [1]zregex.core_types.ast_types.AtomNode = .{
+    //         .{.inverted = false, .atom = .digit}
+    //     };
+    //     const thing: zregex.core_types.ast_types.ASTNode = .{ .class = .{ .negated = false, .items = &atom_arr } };
+    //     test_arr[0] = zregex.type_reflection.toExternData(thing);
+    //     item = test_arr[0];
+    //     item = item;
+    // }
+    //
     // try zregex.type_reflection.printType(stdout, TestType);
+    // try stdout.print("{any}\n", .{item.union_data.class});
     // try stdout.flush();
+    
     const string_to_match = args[2];
-    const pattern = args[1];
+    const pattern = "\\w+"; // compile-time test.
     try stdout.print("Using allocator type {s}\n", .{@typeName(@TypeOf(allocator))});
     try stdout.print("Size of fixed alloc buffer: {d}\n", .{fixed_alloc_buffer.len});
     try stdout.print("String: {s}, Pattern: {s}\n", .{ string_to_match, pattern }); // So string and pattern print before errors.
