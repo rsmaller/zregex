@@ -19,28 +19,6 @@ pub fn main(init: std.process.Init) !void {
     var stdout_buffer: [1024]u8 = undefined;
     var stdout_writer = std.Io.File.stdout().writer(init.io, &stdout_buffer);
     const stdout = &stdout_writer.interface;
-    // Basic test of printing an externed type.
-    // const TestType = zregex.type_reflection.ExternedStruct(zregex.core_types.ast_types.ASTNode);
-    // comptime var item: TestType = undefined;
-    // comptime {
-    //     const comptime_buffer_size: comptime_int = 65536;
-    //     var comptime_buffer: [comptime_buffer_size]u8 align(32) = undefined;
-    //     var ComptimeAllocatorBackend = try zalloc.StackArenaAllocator(comptime_buffer_size, 32).init(&comptime_buffer, .{ .poison_memory = true });
-    //     const ct_allocator = ComptimeAllocatorBackend.allocator();
-    //     var test_arr = try ct_allocator.alloc(TestType, 1);
-    //     var atom_arr: [1]zregex.core_types.ast_types.AtomNode = .{
-    //         .{.inverted = false, .atom = .digit}
-    //     };
-    //     const thing: zregex.core_types.ast_types.ASTNode = .{ .class = .{ .negated = false, .items = &atom_arr } };
-    //     test_arr[0] = zregex.type_reflection.toExternData(thing);
-    //     item = test_arr[0];
-    //     item = item;
-    // }
-    //
-    // try zregex.type_reflection.printType(stdout, TestType);
-    // try stdout.print("{any}\n", .{item.union_data.class});
-    // try stdout.flush();
-    
     const string_to_match = args[2];
     const pattern = "\\w+"; // compile-time test.
     try stdout.print("Using allocator type {s}\n", .{@typeName(@TypeOf(allocator))});
