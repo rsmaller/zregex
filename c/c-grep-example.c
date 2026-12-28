@@ -18,8 +18,7 @@ int main(int argc, char **argv) {
     printf("\nBytecode:\n");
     zregex_print_bytecode(compiled_pattern);
     printf("\nMatch against file %s:\n", file_to_match);
-    FILE *file = NULL;
-    fopen_s(&file, file_to_match, "rb");
+    FILE *file = fopen(file_to_match, "rb");
     if (file == NULL) {
         printf("File not found!\n");
         return -1;

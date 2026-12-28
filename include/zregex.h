@@ -1,4 +1,5 @@
 #include "c.h"
+
 typedef struct Match { // Expose abi.zig's Match struct type.
     char **groups;
     void *pattern_ptr;
