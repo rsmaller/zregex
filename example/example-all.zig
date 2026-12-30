@@ -1,4 +1,4 @@
-// An example program using zregex as a native zig module.
+//! An example program using zregex as a native zig module, using the matchAll() method for multi-matching.
 const std = @import("std");
 const zregex = @import("zregex");
 const builtin = @import("builtin");

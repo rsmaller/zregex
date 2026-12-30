@@ -1,4 +1,4 @@
-// Instruction types organized into a single file; accessible via core_types.zig.
+//! Instruction data types organized into a single file; accessible via core_types.zig.
 const std = @import("std");
 const repetition_types = @import("repetition_types.zig");
 

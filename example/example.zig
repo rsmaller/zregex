@@ -1,4 +1,7 @@
-// An example program using zregex as a native zig module.
+//! The primary example program using zregex as a native zig module.
+//! This example program switches between the debug allocator when 
+//! the program is built with debug mode and a fixed buffer allocator
+//! in release mode.
 const std = @import("std");
 const zregex = @import("zregex");
 const builtin = @import("builtin");

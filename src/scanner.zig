@@ -1,12 +1,20 @@
+//! This module is a single datatype; a scanner context structure.
+//! Scanning functions will look through the target string and increment the string pointer; they do not consider parsing-level grammar 
+//! and therefore do not heap allocate any AST nodes. These functions can only return the following:
+//! See and have functions are used for parsing control flow: they only return booleans or errors.
+//! All other scanning functions return atom node values, if any.
 const std = @import("std");
 const core_types = @import("core_types.zig");
 const ast_types = @import("ast_types.zig");
 
-// Scanner context.
+// -------------------- Scanner Context --------------------
+
 string: []const u8,
 str_ptr: usize,
 
+// -------------------- Public Functions --------------------
 
+/// Initializes the context of the scanner.
 pub fn init(input_string: []const u8) @This() {
     return .{
         .string = input_string,
@@ -25,10 +33,6 @@ pub fn strlen(self: *const @This()) usize {
     return self.string.len;
 }
 
-// Scanning functions will look through the target string and increment the string pointer; they do not consider parsing-level grammar 
-// and therefore do not heap allocate any AST nodes. These functions can only return the following:
-// See and have functions are used for parsing control flow: they only return booleans or errors.
-// All other scanning functions return atom node values, if any.
 
 // -------------------- Non-error-capable Functions --------------------
 

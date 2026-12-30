@@ -1,3 +1,4 @@
+//! Module that performs syntax tree analysis and semantic optimization.
 const std = @import("std");
 const ast_types = @import("ast_types.zig");
 const core_types = @import("core_types.zig");
@@ -7,7 +8,10 @@ const zregex_build_options = @import("zregex_build_options");
 const generic_data_structure_types = @import("generic_data_structure_types.zig");
 const Stack = generic_data_structure_types.Stack;
 
+// -------------------- Build Options --------------------
 const ast_optimization_unroll: usize = if (zregex_build_options.repunroll) |rep| rep else 8;
+
+// -------------------- Public Functions --------------------
 
 /// Generic lib-facing function that analyzes an AST and returns a decorated version of that AST.
 pub fn analyze(allocator: anytype, ast: *ast_types.ASTNode) !ast_types.AnalyzedAST {
@@ -38,6 +42,61 @@ pub fn analyze(allocator: anytype, ast: *ast_types.ASTNode) !ast_types.AnalyzedA
         .allocator = allocator,
     };
 }
+
+/// Checks the width of characters that may be represented by an AST; it does NOT check how many characters the resulting bytecode will consume.
+/// Should only be used for analysis length assertions, like lookbehinds, or debug printing.
+pub fn matchRequirementRange(ast: *const ast_types.ASTNode, mapping: core_types.NameIDMap, group_id_stack: Stack(*ast_types.ASTNode)) !repetition_types.RepetitionRangeType {
+    var result = repetition_types.RepetitionRangeType{ .min = 0, .max = .{ .bounded = 0 } };
+    switch (ast.*) {
+        .group => |grp| { // set ID, increment, and then recurse for group.
+            return try matchRequirementRange(grp.expr, mapping, group_id_stack);
+        }, // outside of group, just recurse.
+        .alternation => |alt| {
+            result = try matchRequirementRange(alt.parts[0], mapping, group_id_stack);
+            for (alt.parts[1..]) |item| {
+                result = alternationBound(result, try matchRequirementRange(item, mapping, group_id_stack));
+            }
+            return result;
+        },
+        .concatenation => |concat| {
+            for (concat.parts) |item| {
+                result = addBound(result, try matchRequirementRange(item, mapping, group_id_stack));
+            }
+            return result;
+        },
+        .repetition => |rep| {
+            return timesBound(rep.reps, try matchRequirementRange(rep.child, mapping, group_id_stack));
+        },
+        .class => {
+            return repetition_types.RepetitionRangeType{ .min = 1, .max = .{ .bounded = 1 } };
+        },
+        .atom => |leaf| {
+            switch (leaf.atom) {
+                .word_boundary, .line_start_anchor, .line_end_anchor => {
+                    return repetition_types.RepetitionRangeType{ .min = 0, .max = .{ .bounded = 0 } };
+                },
+                .backref => {
+                    return core_types.AnalysisError.UnknownLength;
+                },
+                else => {
+                    return repetition_types.RepetitionRangeType{ .min = 1, .max = .{ .bounded = 1 } };
+                },
+            }
+        },
+        .subroutine => |subrout| {
+            if (subrout.recursive) {
+                return core_types.AnalysisError.UnknownLength;
+            } else {
+                return matchRequirementRange(try group_id_stack.fetchAtIndex(try subrout.id(mapping)), mapping, group_id_stack);
+            }
+        },
+        .epsilon, .failed_parse => {
+            return repetition_types.RepetitionRangeType{ .min = 0, .max = .{ .bounded = 0 } };
+        },
+    }
+}
+
+// -------------------- Internal Generic Analysis Functions --------------------
 
 fn mapNames(allocator: anytype, ast: *ast_types.ASTNode) !core_types.NameIDMap {
     var name_to_id_map = std.StringHashMap(usize).init(allocator);
@@ -236,6 +295,7 @@ fn genericASTAnalyze(ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, gro
     }
 }
 
+/// Ensures that backreferences and subroutines reference valid groups.
 fn groupIDAnalyze(ast: *ast_types.ASTNode, group_count: usize, name_map: core_types.NameIDMap) !void {
     switch (ast.*) {
         .group => |grp| { 
@@ -296,6 +356,7 @@ fn groupIDAnalyze(ast: *ast_types.ASTNode, group_count: usize, name_map: core_ty
     }
 }
 
+/// Asserts that a given atom node is allowed to be inside a repetition.
 fn assertRepetitionAllowance(atom: *ast_types.ASTNode) !void {
     switch (atom.*) { // Validate that node is allowed to be repeated.
         .group => {},
@@ -314,10 +375,14 @@ fn assertRepetitionAllowance(atom: *ast_types.ASTNode) !void {
     }
 }
 
+// -------------------- Internal Match Length Resolution Functions --------------------
+
+/// Check that two RepetitionRangeType instances are identical.
 fn isEqualRepetitionRange(a: repetition_types.RepetitionRangeType, b: repetition_types.RepetitionRangeType) bool {
     return a.min == b.min and isEqualMaxBound(a.max, b.max);
 }
 
+/// Check that two RepetitionBoundType instances (that are the max in a RepetitionRangeType) are identical.
 fn isEqualMaxBound(a: repetition_types.RepetitionBoundType, b: repetition_types.RepetitionBoundType) bool {
     if (std.meta.activeTag(a) != std.meta.activeTag(b)) return false;
     switch (a) {
@@ -330,6 +395,7 @@ fn isEqualMaxBound(a: repetition_types.RepetitionBoundType, b: repetition_types.
     }
 }
 
+/// Adds two ranges together for character range matching analysis.
 fn addBound(a: repetition_types.RepetitionRangeType, b: repetition_types.RepetitionRangeType) repetition_types.RepetitionRangeType {
     var result = a;
     result.min += b.min;
@@ -352,6 +418,7 @@ fn addBound(a: repetition_types.RepetitionRangeType, b: repetition_types.Repetit
     }
 }
 
+/// Multiplies two ranges together for character range matching analysis.
 fn timesBound(a: repetition_types.RepetitionRangeType, b: repetition_types.RepetitionRangeType) repetition_types.RepetitionRangeType {
     var result = a;
     result.min *= b.min;
@@ -402,61 +469,10 @@ fn alternationBound(a: repetition_types.RepetitionRangeType, b: repetition_types
     }
 }
 
-/// Checks the width of characters that may be represented by an AST; it does NOT check how many characters the resulting bytecode will consume.
-/// Should only be used for analysis length assertions, like lookbehinds, or debug printing.
-pub fn matchRequirementRange(ast: *const ast_types.ASTNode, mapping: core_types.NameIDMap, group_id_stack: Stack(*ast_types.ASTNode)) !repetition_types.RepetitionRangeType {
-    var result = repetition_types.RepetitionRangeType{ .min = 0, .max = .{ .bounded = 0 } };
-    switch (ast.*) {
-        .group => |grp| { // set ID, increment, and then recurse for group.
-            return try matchRequirementRange(grp.expr, mapping, group_id_stack);
-        }, // outside of group, just recurse.
-        .alternation => |alt| {
-            result = try matchRequirementRange(alt.parts[0], mapping, group_id_stack);
-            for (alt.parts[1..]) |item| {
-                result = alternationBound(result, try matchRequirementRange(item, mapping, group_id_stack));
-            }
-            return result;
-        },
-        .concatenation => |concat| {
-            for (concat.parts) |item| {
-                result = addBound(result, try matchRequirementRange(item, mapping, group_id_stack));
-            }
-            return result;
-        },
-        .repetition => |rep| {
-            return timesBound(rep.reps, try matchRequirementRange(rep.child, mapping, group_id_stack));
-        },
-        .class => {
-            return repetition_types.RepetitionRangeType{ .min = 1, .max = .{ .bounded = 1 } };
-        },
-        .atom => |leaf| {
-            switch (leaf.atom) {
-                .word_boundary, .line_start_anchor, .line_end_anchor => {
-                    return repetition_types.RepetitionRangeType{ .min = 0, .max = .{ .bounded = 0 } };
-                },
-                .backref => {
-                    return core_types.AnalysisError.UnknownLength;
-                },
-                else => {
-                    return repetition_types.RepetitionRangeType{ .min = 1, .max = .{ .bounded = 1 } };
-                },
-            }
-        },
-        .subroutine => |subrout| {
-            if (subrout.recursive) {
-                return core_types.AnalysisError.UnknownLength;
-            } else {
-                return matchRequirementRange(try group_id_stack.fetchAtIndex(try subrout.id(mapping)), mapping, group_id_stack);
-            }
-        },
-        .epsilon, .failed_parse => {
-            return repetition_types.RepetitionRangeType{ .min = 0, .max = .{ .bounded = 0 } };
-        },
-    }
-}
+// -------------------- Internal AST Simplification Functions --------------------
 
 /// Makes a copy of an array of AST nodes without duplicates, in-order. Assumes that pointer elements are heap-allocated and single-pointers.
-fn removeASTDuplicates(allocator: anytype, arr: []*ast_types.ASTNode) !@TypeOf(arr) {
+fn trimASTDuplicates(allocator: anytype, arr: []*ast_types.ASTNode) !@TypeOf(arr) {
     const T = @TypeOf(arr[0]);
     var list = try std.ArrayList(T).initCapacity(allocator, 1);
     errdefer list.deinit(allocator);
@@ -480,7 +496,7 @@ fn removeASTDuplicates(allocator: anytype, arr: []*ast_types.ASTNode) !@TypeOf(a
 /// Type-generic duplicate removal function. Makes a copy of an array without duplicates, in-order. Assumes that pointer 
 /// elements are heap-allocated and single-pointers. Types must be trivially comparable or structs/unions that implement 
 /// an equals() method for duplicate checking.
-fn removeClassDuplicates(allocator: anytype, arr: []ast_types.AtomNode) !@TypeOf(arr) {
+fn trimClassDuplicates(allocator: anytype, arr: []ast_types.AtomNode) !@TypeOf(arr) {
     const T = @TypeOf(arr[0]);
     var list = try std.ArrayList(T).initCapacity(allocator, 1);
     errdefer list.deinit(allocator);
@@ -500,7 +516,8 @@ fn removeClassDuplicates(allocator: anytype, arr: []ast_types.AtomNode) !@TypeOf
     return try list.toOwnedSlice(allocator);
 }
         
-fn truncateRedundantRepetition(allocator: anytype, ast: *ast_types.ASTNode) !bool {
+/// Trims repetition nodes when they do not express anything meaningful.
+fn trimRedundantRepetition(allocator: anytype, ast: *ast_types.ASTNode) !bool {
     if (ast.repetition.reps.equals(.{.min = 0, .max = .{.bounded = 0}})) { // Replace 0 length repetitions with epsilon; they will never run anyway.
         const destroy = ast.repetition.child;
         ast.* = .epsilon;
@@ -515,6 +532,7 @@ fn truncateRedundantRepetition(allocator: anytype, ast: *ast_types.ASTNode) !boo
     return false;
 }
 
+/// Unrolls repetitions based on the configured build options.
 fn unrollRepetitions(allocator: anytype, ast: *ast_types.ASTNode) !void {
     const unroll_amount: usize = if (ast.repetition.reps.min >= ast_optimization_unroll) ast_optimization_unroll else ast.repetition.reps.min;
     var concat_alloc: []*ast_types.ASTNode = undefined;
@@ -606,9 +624,9 @@ fn trimASTConcatenations(allocator: anytype, ast: *ast_types.ASTNode) !void {
     }
 }
 
-/// Truncates redundant alternation, class, and repetition nodes. Note that concatenations
+/// Parent function that trims redundant alternation, class, and repetition nodes. Note that concatenations
 /// are to be trimmed after this step because trimming repetitions can introduce new 
-/// concatenation nodes to be truncated.
+/// concatenation nodes to be trimd.
 fn trimASTGeneric(allocator: anytype, ast: *ast_types.ASTNode) !void {
     switch (ast.*) {
         .group => |grp| {
@@ -616,7 +634,7 @@ fn trimASTGeneric(allocator: anytype, ast: *ast_types.ASTNode) !void {
         }, 
         .alternation => |*alt| {
             const old_alt_parts = alt.parts;
-            alt.parts = try removeASTDuplicates(allocator, alt.parts);
+            alt.parts = try trimASTDuplicates(allocator, alt.parts);
             allocator.free(old_alt_parts);
             if (alt.parts.len == 1) {
                 const old_alt_item: *ast_types.ASTNode = alt.parts[0];
@@ -626,7 +644,7 @@ fn trimASTGeneric(allocator: anytype, ast: *ast_types.ASTNode) !void {
                                         // DO NOT ACCESS "alt" AFTER THIS LINE IN THIS SCOPE! The alternation tag is no longer active
                                         // after this line.
                 allocator.destroy(old_alt_item);
-                try trimASTGeneric(allocator, ast); // Re-trim AST as the truncated alternation part.
+                try trimASTGeneric(allocator, ast); // Re-trim AST as the trimd alternation part.
             } else {
                 for (alt.parts) |item| {
                     try trimASTGeneric(allocator, item); // recurse after trimming; no need to trim duplicates!
@@ -642,7 +660,7 @@ fn trimASTGeneric(allocator: anytype, ast: *ast_types.ASTNode) !void {
             if (std.meta.activeTag(rep.reps.max) == .bounded and rep.reps.min > rep.reps.max.bounded) {
                 return core_types.AnalysisError.InvalidRepetition; 
             }
-            if (try truncateRedundantRepetition(allocator, ast)) return;
+            if (try trimRedundantRepetition(allocator, ast)) return;
             try trimASTGeneric(allocator, rep.child);
             if (rep.reps.min != 0) {
                 try unrollRepetitions(allocator, ast);
@@ -650,7 +668,7 @@ fn trimASTGeneric(allocator: anytype, ast: *ast_types.ASTNode) !void {
         },
         .class => |*cls| {
             const old_cls_items = cls.items;
-            cls.items = try removeClassDuplicates(allocator, cls.items);
+            cls.items = try trimClassDuplicates(allocator, cls.items);
             allocator.free(old_cls_items);
         },
         else => {
@@ -659,6 +677,9 @@ fn trimASTGeneric(allocator: anytype, ast: *ast_types.ASTNode) !void {
     }
 }
 
+// -------------------- Internal Prefix Fetching Functions --------------------
+
+/// Shorthand for verifying an AST node is a true literal.
 fn isTrueLiteral(ast: *ast_types.ASTNode) bool {
     return std.meta.activeTag(ast.*) == .atom and std.meta.activeTag(ast.atom.atom) == .true_literal;
 }
@@ -716,7 +737,7 @@ fn canContainTrueLiteralStart(ast: *const ast_types.ASTNode) bool {
     }
 }
 
-/// Traverses the AST in leftmost order, appending to an ArrayList of characters to create a prefix.
+/// Traverses the AST post-order, appending to an ArrayList of characters to create a prefix.
 /// This function only checks if the relevant node is prefixable when necessary; the structure of 
 /// traversal can often make this clear on its own.
 fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), ast: *const ast_types.ASTNode, mapping: core_types.NameIDMap, 
@@ -827,6 +848,7 @@ fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), 
     }
 }
 
+/// Create a prefix that the matching engine can skip through, if possible.
 fn fetchPrefix(allocator: anytype, ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, group_ast_stack: Stack(*ast_types.ASTNode)) !?[]const u8 {
     var string_builder = try std.ArrayList(u8).initCapacity(allocator, 1);
     defer string_builder.deinit(allocator);

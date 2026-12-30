@@ -1,22 +1,34 @@
-// Frontend for zregex dynamic lib containing CABI-compatible functions which call the zregex main library functions.
-// The functions in this file are all snake case to match C naming conventions.
-// The zregex module can itself be imported into a zig program as well.
+//! Frontend for zregex dynamic lib containing CABI-compatible functions which call the zregex main library functions.
+//! The functions in this file are all snake case to match C naming conventions.
 const std = @import("std");
 const zregex = @import("zregex");
 const c_headers = @import("c_headers");
 const absorbError = zregex.type_reflection.absorbError;
 
-const ZigCIO = union(enum) {
-    zig: struct { // Language-native; no callback fn required.
+/// The C-style callback function necessary for writing to an output interface.
+/// Typically, this callback will be fwrite() or a wrapper for it.
+pub const CIOWriterCallback = *const fn(*const anyopaque, usize, usize, *c_headers.FILE) callconv(.c) usize;
+
+/// The Python-style callback function for writing to IO.
+pub const PythonIOWriterCallback = *const fn([*]const u8, usize) callconv(.c) usize;
+
+/// A union of various IO hooks for different platforms zregex supports.
+/// This type abstracts away printing and internally handles the cross-ABI
+/// printing dispatch, meaning this can be passed to any arbitrary zregex
+/// printing function in place of something like a *std.Io.Writer.
+const CrossPlatformIO = union(enum) {
+    zig: struct { 
         io: *std.Io.Writer,
     },
     c: struct {
         out_file: *c_headers.FILE,
-        callbackFn: *const fn(*const anyopaque, usize, usize, *c_headers.FILE) callconv(.c) usize,
+        callbackFn: CIOWriterCallback,
     },
     python: struct {
-        callbackFn: *const fn([*]const u8, usize) callconv(.c) usize, // callback is never called with null-termed strings.
+        /// A custom python IO function which takes a string and string length to write to the IO.
+        callbackFn: PythonIOWriterCallback, 
     },
+    /// The printer function which dispatches cross-ABI IO.
     pub fn print(self: *const @This(), comptime fmt: []const u8, args: anytype) !void {
         switch (self.*) {
             .zig => |zig_io| {
@@ -36,9 +48,14 @@ const ZigCIO = union(enum) {
     }
 };
 
-var io_ref: ?ZigCIO = null;
+
+// -------------------- Per-Process Global State Values  --------------------
+
+var io_ref: ?CrossPlatformIO = null;
 var gpa = std.heap.DebugAllocator(.{}){};
 const allocator = gpa.allocator();
+
+// -------------------- C-Exported ZRegex Types  --------------------
 
 const BytecodeHandle = ?*opaque {}; // All translate to void * values in C header.
 const PatternHandle = ?*opaque {};
@@ -65,12 +82,14 @@ pub const Match = extern struct { // CABI-compatible reconstruction of zregex ma
     }
 };
 
+/// A C-style slice of match pointers.
 pub const MultiMatch = extern struct {
     matches: [*]*Match,
     len: usize,
 };
 
-// Internal functions.
+// -------------------- Internal Functions  --------------------
+
 fn to_c_match(match_item: ?zregex.Match, pat: *zregex.Pattern) ?*Match {
     if (match_item) |_| {} else {
         return null;
@@ -120,15 +139,6 @@ fn to_c_multi_match(match_container: ?[]zregex.Match, pat: *zregex.Pattern) ?*Mu
     return allocation;
 }
 
-/// Only here as an internal tool for printing diagnostics across the ABI.
-fn zregex_print(comptime fmt: []const u8, args: anytype) void {
-    if (io_ref) |io| {
-        absorbError(io.print(fmt, args));
-    } else {
-        @panic("Null I/O reference cannot be accessed for printing. Please ensure library has been properly initialized!");
-    }
-}
-
 fn c_file_to_str(file: *c_headers.FILE) ![]const u8 {
     var string_builder: std.ArrayList(u8) = try std.ArrayList(u8).initCapacity(allocator, 8);
     defer string_builder.deinit(allocator);
@@ -140,19 +150,24 @@ fn c_file_to_str(file: *c_headers.FILE) ![]const u8 {
     return string_builder.toOwnedSlice(allocator);
 }
 
-// Exported functions.
+// -------------------- Exported Functions  --------------------
+
+/// Hook into Zig's std.Io.Writer interface.
 pub export fn zregex_init_zig(io_handle: *std.Io.Writer) callconv(.c) void { // Hooks into IO for zig files; C IO handle to be determined.
     io_ref = .{.zig = .{ .io = io_handle } };
 }
 
-pub export fn zregex_init_c(io_handle: *c_headers.FILE, callbackFn: *anyopaque) callconv(.c) void {
+/// Hook into C's IO with a file pointer and a file writer function.
+pub export fn zregex_init_c(io_handle: *c_headers.FILE, callbackFn: *CIOWriterCallback) callconv(.c) void {
     io_ref = .{.c = .{ .out_file = io_handle, .callbackFn = @alignCast(@ptrCast(callbackFn)) } };
 }
 
-pub export fn zregex_init_python(callbackFn: *anyopaque) callconv(.c) void {
+/// Hook into python's IO with a custom callback that takes a string and a length.
+pub export fn zregex_init_python(callbackFn: *PythonIOWriterCallback) callconv(.c) void {
     io_ref = .{.python = .{.callbackFn = @alignCast(@ptrCast(callbackFn)) } };
 }
 
+/// Basic test to ensure the library could properly hook into IO.
 pub export fn zregex_print_test() callconv(.c) void {
     if (io_ref) |io| {
         absorbError(io.print("test\n", .{}));
@@ -161,6 +176,7 @@ pub export fn zregex_print_test() callconv(.c) void {
     }
 }
 
+/// Cross-ABI printing of bytecode.
 pub export fn zregex_print_bytecode(pattern_handle: PatternHandle) callconv(.c) void {
     const internal: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
     if (io_ref) |io| {
@@ -170,6 +186,7 @@ pub export fn zregex_print_bytecode(pattern_handle: PatternHandle) callconv(.c) 
     }
 }
 
+/// Cross-ABI printing of an AST.
 pub export fn zregex_print_ast(pattern_handle: PatternHandle, options: zregex.ASTPrintOptions) callconv(.c) void {
     const internal: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
     if (io_ref) |io| {
@@ -179,8 +196,9 @@ pub export fn zregex_print_ast(pattern_handle: PatternHandle, options: zregex.AS
     }
 }
 
+/// Cross-ABI test printing of an entire match.
 pub export fn zregex_print_test_match(match: ?*Match) callconv(.c) void {
-    var io: ZigCIO = undefined;
+    var io: CrossPlatformIO = undefined;
     if (io_ref) |non_null_io| {
         io = non_null_io;
     } else {
@@ -201,8 +219,9 @@ pub export fn zregex_print_test_match(match: ?*Match) callconv(.c) void {
     }
 }
 
+/// Cross-ABI printing of an entire match.
 pub export fn zregex_print_match(match: ?*Match) callconv(.c) void {
-    var io: ZigCIO = undefined;
+    var io: CrossPlatformIO = undefined;
     if (io_ref) |non_null_io| {
         io = non_null_io;
     } else {
@@ -227,6 +246,7 @@ pub export fn zregex_print_match(match: ?*Match) callconv(.c) void {
     }
 }
 
+/// Compile a pattern from a C-style string.
 pub export fn zregex_compile(str: [*:0]u8) callconv(.c) PatternHandle {
     const string: []u8 = std.mem.span(str);
     var pattern: zregex.Pattern = zregex.compile(allocator, string) catch {
@@ -240,12 +260,14 @@ pub export fn zregex_compile(str: [*:0]u8) callconv(.c) PatternHandle {
     return @ptrCast(ret);
 }
 
+/// Free a pattern struct.
 pub export fn zregex_destroy_pattern(pattern_handle: PatternHandle) callconv(.c) void {
     const pat: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
     pat.deinit();
     allocator.destroy(pat);
 }
 
+/// Return one match against a pattern in a string.
 pub export fn zregex_match(pattern_handle: PatternHandle, string: [*:0]u8) callconv(.c) ?*Match {
     const pat: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
     const str = std.mem.span(string);
@@ -255,6 +277,7 @@ pub export fn zregex_match(pattern_handle: PatternHandle, string: [*:0]u8) callc
     return to_c_match(match_item, pat);
 }
 
+/// Return every possible non-overlapping match against a pattern in a string.
 pub export fn zregex_match_all(pattern_handle: PatternHandle, string: [*:0]u8) callconv(.c) ?*MultiMatch {
     const pat: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
     const str = std.mem.span(string);
@@ -265,6 +288,7 @@ pub export fn zregex_match_all(pattern_handle: PatternHandle, string: [*:0]u8) c
     return to_c_multi_match(match_container, pat);
 }
 
+/// Return one match against a pattern in a file.
 pub export fn zregex_match_file(pattern_handle: PatternHandle, file: *c_headers.FILE) callconv(.c) ?*Match {
     const pat: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
     const str = c_file_to_str(file) catch {
@@ -277,6 +301,7 @@ pub export fn zregex_match_file(pattern_handle: PatternHandle, file: *c_headers.
     return to_c_match(match_item, pat);
 }
 
+/// Return every possible non-overlapping match against a pattern in a file.
 pub export fn zregex_match_all_file(pattern_handle: PatternHandle, file: *c_headers.FILE) callconv(.c) ?*MultiMatch {
     const pat: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
     const str = c_file_to_str(file) catch {
@@ -289,6 +314,7 @@ pub export fn zregex_match_all_file(pattern_handle: PatternHandle, file: *c_head
     return to_c_multi_match(match_container, pat);
 }
 
+/// Get a group from a match container using the group's name.
 pub export fn zregex_name_index(match_handle: *Match, name: [*:0]const u8) callconv(.c) ?[*:0]const u8 {
     const pat: *zregex.Pattern = @ptrCast(@alignCast(match_handle.pattern_ptr));
     const cap_id: ?usize = pat.nameToId(std.mem.span(name));
@@ -299,6 +325,7 @@ pub export fn zregex_name_index(match_handle: *Match, name: [*:0]const u8) callc
     }
 }
 
+/// Get a group from a match container using the group's ID.
 pub export fn zregex_id_index(match_handle: *Match, id: usize) callconv(.c) ?[*:0]const u8 {
     if (id < match_handle.group_count) {
         return match_handle.groups[id];
@@ -318,7 +345,9 @@ pub export fn zregex_name_to_id(pattern_handle: PatternHandle, name: [*:0]const 
     }
 }
 
-// Allocates a new string representing the name corresponding with the id, if present. (names are stored internally as non-sentinel slices of the string they're compiled from)
+// Allocates a new string representing the name corresponding with the id, if present. 
+// Names are stored internally as non-sentinel slices of the string they're compiled from,
+// therefore a new allocation is necessary.
 pub export fn zregex_id_to_name(pattern_handle: PatternHandle, id: usize) callconv(.c) ?[*:0]const u8 {
     const pat: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
     const name = pat.idToName(id);
@@ -331,10 +360,12 @@ pub export fn zregex_id_to_name(pattern_handle: PatternHandle, id: usize) callco
     }
 }
 
+/// Free a string generated from zregex_id_to_name().
 pub export fn zregex_destroy_name(name: [*:0]const u8) callconv(.c) void {
     allocator.free(std.mem.span(name));
 }
 
+/// Free a single match struct.
 pub export fn zregex_destroy_match(match_handle: *Match) callconv(.c) void {
     for (0..match_handle.group_count) |i| {
         if (match_handle.groups[i]) |curgrp| {
@@ -345,6 +376,7 @@ pub export fn zregex_destroy_match(match_handle: *Match) callconv(.c) void {
     allocator.destroy(match_handle);
 }
 
+/// Free a slice of matches.
 pub export fn zregex_destroy_multi_match(multi_match_handle: *MultiMatch) void {
     for (0..multi_match_handle.len) |i| {
         zregex_destroy_match(multi_match_handle.matches[i]);

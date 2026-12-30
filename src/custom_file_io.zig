@@ -1,3 +1,4 @@
+//! A small IO wrapper file for opening files and reading files into a buffer for the VM to use.
 const std = @import("std");
 
 /// Custom API that handles absolute versus relative file paths.

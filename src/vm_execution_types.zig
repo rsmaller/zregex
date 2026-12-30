@@ -1,9 +1,11 @@
-// Contains other VM execution related types that are not directly baked into the VM's execution context.
+//! Contains other VM execution related types that are not directly baked into the VM's execution context.
 const std = @import("std");
 const core_types = @import("core_types.zig");
 const repetition_types = @import("repetition_types.zig");
 const generic_data_structure_types = @import("generic_data_structure_types.zig");
 const Stack = generic_data_structure_types.Stack;
+
+// -------------------- Public Types --------------------
 
 pub const VMExecutionContext = @import("vm_execution_context.zig"); // Execution context file exposed as a type.
 
@@ -15,11 +17,14 @@ pub const IntermediateMatch = struct { // Intermediary representation of matches
 };
 
 pub const IntermediateMatchGroup = struct {
-    start: usize, // Slices of original string passed in.
-    end: ?usize, // If the end is null, the group is not completed. If matching is finished with this at the top of the respective group's stack, the match is null.
+    /// Slices of original string passed in.
+    start: usize, 
+    /// If the end is null, the group is not completed. If matching is finished 
+    /// with this at the top of the respective group's stack, the match is null.
+    end: ?usize, 
 };
 
-pub const RepeatStackFrame = struct { // Reused RepeatStackFrame from repeat bytecode instruction. Unsure if needed.
+pub const RepeatStackFrame = struct { 
     min: usize,
     max: repetition_types.RepetitionBoundType,
     mode: repetition_types.RepeaterType,
@@ -50,7 +55,8 @@ pub const ChoicePointStackFrame = struct {
 
 pub const GroupStartStackFrame = struct {
     current_group: usize,
-    previous_group_ptr: ?usize, // the index that points to the previous group frame.
+    /// The index that points to the previous group frame.
+    previous_group_ptr: ?usize, 
 };
 
 pub const GroupEndStackFrame = struct {
@@ -72,8 +78,8 @@ pub const StackFrame = union(enum) {
     subroutine_start: SubroutineStartStackFrame, 
     subroutine_end: SubroutineEndStackFrame,
     lookahead: LookaheadStackFrame,
-    atomic: void, // doesn't have to do anything for now.
+    atomic: void, 
 };
 
-
 pub const MainStack = Stack(StackFrame);
+

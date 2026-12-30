@@ -1,10 +1,12 @@
-// Generic bounded repetition types that are used in multiple areas (AST, codegen, VM)
+//! This module contains generic bounded repetition types that are used in multiple areas (AST, codegen, VM)
 pub const RepeaterType = enum {
     greedy,
     lazy,
     possessive,
 };
 
+/// The upper range of a repetition; unbounded means there is no upper limit.
+/// This type appears in the AST and in VM repetition matching operations.
 pub const RepetitionBoundType = union(enum) {
     bounded: usize,
     unbounded: void,
@@ -24,6 +26,7 @@ pub const RepetitionBoundType = union(enum) {
     }
 };
 
+/// A comprehensive repetition range, specifying the smallest matching range and the largest matching range bound.
 pub const RepetitionRangeType = struct {
     min: usize,
     max: RepetitionBoundType,
@@ -38,8 +41,11 @@ pub const RepetitionRangeType = struct {
     }
 };
 
+/// Comparison enum for specifying in the comparison function which 
+/// comparison operator should be used.
 pub const ComparisonType = enum { LT, LE, EQ, GT, GE };
 
+/// Compares a usize to a repetition bound.
 pub fn repetitionCountCmp(count: usize, max: RepetitionBoundType, cmp: ComparisonType) bool {
     switch (max) {
         .bounded => |bounded_max| {

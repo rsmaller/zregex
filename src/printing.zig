@@ -1,3 +1,5 @@
+//! This module handles the printing and formatting of internal data types the zregex compiler 
+//! and VM emit.
 const std = @import("std");
 const type_reflection = @import("type_reflection.zig");
 const analyzer = @import("analyzer.zig");
@@ -7,23 +9,67 @@ const instruction_types = @import("instruction_types.zig");
 const generic_data_structure_types = @import("generic_data_structure_types.zig");
 const Stack = generic_data_structure_types.Stack;
 
-// Namespace error absorption for brevity, since it is called so much.
+/// Namespace error absorption for brevity, since it is called so much.
 const absorbError = type_reflection.absorbError;
 
-fn debugPrint(comptime fmt: []const u8, args: anytype) !void {
-    std.debug.print(fmt, args);
-}
+// -------------------- Public Types --------------------
 
-fn debugFlush() !void {
-    // Just here to allow flush() to be called without an error!
-}
-
-// A fake IO handle that has print() and flush() to debug print.
+/// A fake IO handle that has print() and flush() to debug print.
 pub const VirutalDebugIOStruct = struct {
-    print: @TypeOf(debugPrint) = debugPrint,
-    flush: @TypeOf(debugFlush) = debugFlush,
+    pub fn print(comptime fmt: []const u8, args: anytype) !void {
+        std.debug.print(fmt, args);
+    }
+    pub fn flush() !void {}
 };
 
+/// C-compatible type for specifying print options for an AST.
+pub const ASTPrintOptions = extern struct {
+    show_match_width: bool = false,
+};
+
+// -------------------- Public Functions --------------------
+
+/// Prints a name map testing of a match object.
+pub fn printTestMatch(out_interface: anytype, match: ?core_types.Match) void {
+    if (match) |_| {} else {
+        absorbError(out_interface.print("<NULL>\n", .{}) );
+        return;
+    }
+    const match_str = match.?.nameIndex("test");
+    if (match_str) |str| {
+        absorbError(out_interface.print("Testing match name \"test\": \"{s}\"\n", .{str}));
+    } else {
+        absorbError(out_interface.print("Testing match name \"test\": <NULL>\n", .{}));
+    }
+    const match_id_container = match.?.pattern_ptr.nameToId("test");
+    if (match_id_container) |id| {
+        absorbError(out_interface.print("Testing id fetch from name \"test\": {d}\n", .{id}));
+    } else {
+        absorbError(out_interface.print("Testing id fetch from name \"test\": <NULL>\n", .{}));
+    }
+}
+
+/// Prints the entire contents of a match returned by the VM.
+pub fn printMatch(out_interface: anytype, match: ?core_types.Match) void {
+    if (match) |_| {} else {
+        absorbError(out_interface.print("<NULL>\n", .{}) );
+        return;
+    }
+    for (match.?.groups, 0..) |item, id| {
+        absorbError(out_interface.print("Group {d}", .{id}));
+        if (match.?.pattern_ptr.idToName(id)) |name| {
+            absorbError(out_interface.print(" <{s}>", .{name}));
+        }
+        absorbError(out_interface.print(": ", .{}));
+        if (item) |non_null_item| {
+            absorbError(out_interface.print("\"{s}\"\n", .{non_null_item}));
+        } else {
+            absorbError(out_interface.print("<NULL>\n", .{}));
+        }
+    }
+}
+
+/// Prints out a pattern's bytecode using Zig's formatting interface.
 pub fn printBytecode(out_interface: anytype, pattern: core_types.Pattern) void {
     const bytecode: []instruction_types.Instruction = pattern.bytecode;
     for (0..bytecode.len) |i| {
@@ -158,38 +204,6 @@ pub fn printBytecode(out_interface: anytype, pattern: core_types.Pattern) void {
     }
 }
 
-fn printBinary(out_interface: anytype, binval: anytype, options: struct { show_leading_zeroes: bool = false }) void { // Accepts an integer and prints out its binary with the respective width.
-    const T = @TypeOf(binval);
-    const info = @typeInfo(T);
-    const bitlength = @sizeOf(T) * 8;
-    var digit_arr: [bitlength]u1 = @splat(0);
-    switch (info) {
-        .int => {
-            var digit_arr_index: usize = @as(usize, bitlength) - 1;
-            var next: T = binval;
-            while (digit_arr_index > 0 and next > 0) {
-                digit_arr[digit_arr_index] = @as(u1, @truncate(next & 1));
-                digit_arr_index -= 1;
-                next >>= 1;
-            }
-            digit_arr[0] = @as(u1, @truncate(next & 1));
-            const filled_data: usize = bitlength - digit_arr_index;
-            if (options.show_leading_zeroes) {
-                for (0..digit_arr.len) |i| {
-                    absorbError(out_interface.print("{d}", .{digit_arr[i]}));
-                }
-            } else {
-                for (digit_arr.len - filled_data + 1..digit_arr.len) |i| {
-                    absorbError(out_interface.print("{d}", .{digit_arr[i]}));
-                }
-            }
-        },
-        else => {
-            @compileError("Invalid type " ++ @typeName(T) ++ " passed to printBinary()");
-        },
-    }
-}
-
 /// Prints the characters a class will match against in set notation.
 pub fn printClassSet(out_interface: anytype, class: u256) void {
     var i: u9 = 0; // When largest order bit in class is set, a u8 would overflow
@@ -228,7 +242,8 @@ pub fn printClassSet(out_interface: anytype, class: u256) void {
     absorbError(out_interface.print("}}", .{}));
 }
 
-pub fn printAST(out_interface: anytype, pattern: core_types.Pattern, options: core_types.ASTPrintOptions) void {
+/// Prints a pattern's AST using Zig formatters and printing options exposed through the core_types module.
+pub fn printAST(out_interface: anytype, pattern: core_types.Pattern, options: ASTPrintOptions) void {
     if (pattern.ast) |ast| {
         absorbError(printASTRecursive(out_interface, ast.ast, ast.map, ast.group_ast_stack, options, 0)); 
     } else {
@@ -236,6 +251,7 @@ pub fn printAST(out_interface: anytype, pattern: core_types.Pattern, options: co
     }
 }
 
+/// Prints the entire contents of a name <-> ID map.
 pub fn printNameMap(out_interface: anytype, pattern: core_types.Pattern) void {
     const map = pattern.map;
     var iter = map.name_to_id_map.keyIterator();
@@ -248,8 +264,44 @@ pub fn printNameMap(out_interface: anytype, pattern: core_types.Pattern) void {
     }
 }
 
-// Internals.
-fn printASTRecursive(out_interface: anytype, ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, group_id_stack: Stack(*ast_types.ASTNode), options: core_types.ASTPrintOptions, recursion_level: usize) !void {
+// -------------------- Internal Functions --------------------
+
+/// Prints out any integer type's binary value using Zig's formatters.
+fn printBinary(out_interface: anytype, binval: anytype, options: struct { show_leading_zeroes: bool = false }) void { // Accepts an integer and prints out its binary with the respective width.
+    const T = @TypeOf(binval);
+    const info = @typeInfo(T);
+    const bitlength = @sizeOf(T) * 8;
+    var digit_arr: [bitlength]u1 = @splat(0);
+    switch (info) {
+        .int => {
+            var digit_arr_index: usize = @as(usize, bitlength) - 1;
+            var next: T = binval;
+            while (digit_arr_index > 0 and next > 0) {
+                digit_arr[digit_arr_index] = @as(u1, @truncate(next & 1));
+                digit_arr_index -= 1;
+                next >>= 1;
+            }
+            digit_arr[0] = @as(u1, @truncate(next & 1));
+            const filled_data: usize = bitlength - digit_arr_index;
+            if (options.show_leading_zeroes) {
+                for (0..digit_arr.len) |i| {
+                    absorbError(out_interface.print("{d}", .{digit_arr[i]}));
+                }
+            } else {
+                for (digit_arr.len - filled_data + 1..digit_arr.len) |i| {
+                    absorbError(out_interface.print("{d}", .{digit_arr[i]}));
+                }
+            }
+        },
+        else => {
+            @compileError("Invalid type " ++ @typeName(T) ++ " passed to printBinary()");
+        },
+    }
+}
+
+/// Prints an AST using pre-order traversal.
+fn printASTRecursive(out_interface: anytype, ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, 
+    group_id_stack: Stack(*ast_types.ASTNode), options: ASTPrintOptions, recursion_level: usize) !void {
     for (0..recursion_level) |_| {
         try out_interface.print("\t", .{});
     }
@@ -345,7 +397,8 @@ fn printASTRecursive(out_interface: anytype, ast: *ast_types.ASTNode, mapping: c
     }
 }
 
-fn printLiteralInstruction(out_interface: anytype, instruction: u8) !void { // prints leaf of AST or bytecode.
+/// Prints a character or its escape sequence.
+fn printLiteralInstruction(out_interface: anytype, instruction: u8) !void {
         var buf: [2]u8 = undefined;
         var buf_len: usize = 2; // Only here to prevent writing of null character; this can cause weirdness in output redirection and across ABIs.
         if (instruction == '\n') {
@@ -365,7 +418,8 @@ fn printLiteralInstruction(out_interface: anytype, instruction: u8) !void { // p
         try out_interface.print("LITERAL(char = {s})\n", .{buf[0..buf_len]});
 }
 
-fn printAtom(out_interface: anytype, leaf: ast_types.AtomNode) !void { // prints leaf of AST or bytecode.
+/// Prints an atom AST node.
+fn printAtom(out_interface: anytype, leaf: ast_types.AtomNode) !void {
     switch (leaf.atom) {
         .true_literal => |gen_leaf| {
             var buf: [2]u8 = undefined;
@@ -430,44 +484,6 @@ fn printAtom(out_interface: anytype, leaf: ast_types.AtomNode) !void { // prints
         else => {
             try out_interface.print("LITERAL(item = {s}, negated = {})\n", .{ @tagName(leaf.atom), leaf.inverted });
         },
-    }
-}
-
-pub fn printTestMatch(out_interface: anytype, match: ?core_types.Match) void {
-    if (match) |_| {} else {
-        absorbError(out_interface.print("<NULL>\n", .{}) );
-        return;
-    }
-    const match_str = match.?.nameIndex("test");
-    if (match_str) |str| {
-        absorbError(out_interface.print("Testing match name \"test\": \"{s}\"\n", .{str}));
-    } else {
-        absorbError(out_interface.print("Testing match name \"test\": <NULL>\n", .{}));
-    }
-    const match_id_container = match.?.pattern_ptr.nameToId("test");
-    if (match_id_container) |id| {
-        absorbError(out_interface.print("Testing id fetch from name \"test\": {d}\n", .{id}));
-    } else {
-        absorbError(out_interface.print("Testing id fetch from name \"test\": <NULL>\n", .{}));
-    }
-}
-
-pub fn printMatch(out_interface: anytype, match: ?core_types.Match) void {
-    if (match) |_| {} else {
-        absorbError(out_interface.print("<NULL>\n", .{}) );
-        return;
-    }
-    for (match.?.groups, 0..) |item, id| {
-        absorbError(out_interface.print("Group {d}", .{id}));
-        if (match.?.pattern_ptr.idToName(id)) |name| {
-            absorbError(out_interface.print(" <{s}>", .{name}));
-        }
-        absorbError(out_interface.print(": ", .{}));
-        if (item) |non_null_item| {
-            absorbError(out_interface.print("\"{s}\"\n", .{non_null_item}));
-        } else {
-            absorbError(out_interface.print("<NULL>\n", .{}));
-        }
     }
 }
 

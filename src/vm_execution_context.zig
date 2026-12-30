@@ -1,5 +1,5 @@
-// This entire file represents the VMExecutionContext struct.
-// This file is exposed as a type in vm_execution_types.
+//! This module represents the VMExecutionContext struct.
+//! It is exposed as a type in vm_execution_types.
 const std = @import("std");
 const vm_execution_types = @import("vm_execution_types.zig");
 const core_types = @import("core_types.zig");
@@ -9,7 +9,8 @@ const type_reflection = @import("type_reflection.zig");
 const zregex_build_options = @import("zregex_build_options");
 const generic_data_structure_types = @import("generic_data_structure_types.zig");
 
-// VM stack re-namespacing for brevity.
+// -------------------- VM Execution Types Namespacing --------------------
+
 const Stack = generic_data_structure_types.Stack;
 const MainStack = vm_execution_types.MainStack;
 const RepeatStackFrame = vm_execution_types.RepeatStackFrame;
@@ -21,7 +22,8 @@ const StackFrame = vm_execution_types.StackFrame;
 const IntermediateMatchGroup = vm_execution_types.IntermediateMatchGroup;
 const IntermediateMatch = vm_execution_types.IntermediateMatch;
 
-// INTERNAL CONTEXT VALUES
+// -------------------- VM Execution Context --------------------
+
 stack: MainStack,
 ip: usize,
 ret_addr: ?usize,
@@ -38,7 +40,8 @@ auto_skip_char: ?u8,
 auto_skip_str: ?[]const u8,
 
 
-// PUBLIC MEMBER FUNCTIONS
+// -------------------- Public Functions --------------------
+
 pub fn init(allocator: anytype, string: []const u8, groups: []Stack(IntermediateMatchGroup), start_ptr: usize, auto_skip_char: ?u8,
     auto_skip_str: ?[]const u8,) !@This() {
     return .{
@@ -351,7 +354,8 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
     return null;
 }
 
-// PRIVATE MEMBER FUNCTIONS
+// -------------------- Internal Functions --------------------
+
 fn jmp(self: *@This(), jmp_point: usize) void {
     self.ip = jmp_point;
     self.jmp_queued = true;
@@ -427,7 +431,7 @@ fn groupIndex(self: *@This(), id: usize) !Stack(IntermediateMatchGroup) {
     return self.groups[id];
 }
 
-// Sets the VM to the next repetition iteration and returns true if the given repetition has incremented the str pointer successfully.
+/// Sets the VM to the next repetition iteration and returns true if the given repetition has incremented the str pointer successfully.
 fn repeatNextIteration(self: *@This(), jump_index: usize) !void {
     var current_frame_ref: *RepeatStackFrame = undefined;
     if (try self.currentRepFrameReference()) |frame_ref| { // Iterating means the repetition frame should never be null.
@@ -568,11 +572,13 @@ fn backtrack(self: *@This(), options: BacktrackOptions) !bool { // Returns false
     return false;
 }
 
+// -------------------- Internal Inlined Functions --------------------
+// These functions assume bounds checks have already been done and will return false for out-of-bounds checks.
+
 inline fn isClass(class: u256, string: []const u8, index: usize) bool {
     return index < string.len and ((@as(u256, 1) << string[index]) & class) != 0;
 }
 
-// These functions assume bounds checks have already been done and will return false for out-of-bounds checks.
 inline fn isChar(string: []const u8, index: usize, char: u8) bool {
     return index < string.len and string[index] == char;
 }
@@ -628,6 +634,8 @@ inline fn isLooseEndAnchor(string: []const u8, index: usize) bool {
         or (index + 1 == string.len and string[index] == '\n')
         or (index + 1 == string.len and string[index] == '\r');
 }
+
+// -------------------- Internal Types --------------------
 
 const BacktrackOptions = struct {
     allow_across_lookthroughs: bool = true, // when false, prevents always allowing backtracks to a negative lookthrough 

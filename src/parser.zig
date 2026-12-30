@@ -1,3 +1,4 @@
+//! This module parses a regular expression pattern string and returns a pre-analysis AST for it.
 const std = @import("std");
 const zregex = @import("root.zig");
 const ascii_assertion = @import("ascii_assertion.zig");
@@ -8,7 +9,10 @@ const ast_types = @import("ast_types.zig");
 const ASTNode = ast_types.ASTNode;
 const ScanContext = @import("scanner.zig");
 
-pub fn compileToAST(allocator: anytype, str_to_parse: []const u8) !*ASTNode {
+// -------------------- Public Compilation Functions --------------------
+
+/// The primary function which does parsing of a pattern string and returns the entire pattern string's AST.
+pub fn parse(allocator: anytype, str_to_parse: []const u8) !*ASTNode {
     try ascii_assertion.assert_ascii_string(str_to_parse);
     var scanner: ScanContext = .init(str_to_parse);
     var ast = if (str_to_parse.len > 0) (try parseExpr(allocator, &scanner)) else try ASTNode.create(allocator, .epsilon);
@@ -20,6 +24,8 @@ pub fn compileToAST(allocator: anytype, str_to_parse: []const u8) !*ASTNode {
     }
     return ast;
 }
+
+// -------------------- Internal Parsing Functions --------------------
 
 /// The main parsing function which handles alternation syntax.
 fn parseExpr(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
@@ -415,6 +421,7 @@ fn simplifiedEscapeCharacter(scanner: *ScanContext, escaped: bool) !u8 {
     return char_to_set;
 }
 
+/// Shorthand dispatch for checking if a character is a metacharacter.
 fn isMetaCharacter(character: u8, escaped: bool) bool {
     if (escaped) {
         return isEscapedMetacharacter(character);
@@ -423,6 +430,7 @@ fn isMetaCharacter(character: u8, escaped: bool) bool {
     }
 }
 
+/// Shorthand dispatch for checking if a character is a metacharacter when no escape is present.
 fn isNonEscapedMetacharacter(character: u8) bool {
     switch (character) {
         '$', '^', '.', '[', ']', '(', ')', '{', '}', '*', '+', '|', '?' => {
@@ -434,6 +442,7 @@ fn isNonEscapedMetacharacter(character: u8) bool {
     }
 }
 
+/// Shorthand dispatch for checking if a character is a metacharacter when an escape is present.
 fn isEscapedMetacharacter(character: u8) bool {
     switch (character) {
         'A', 'b', 'B', 'd', 'D', 'k', 's', 'S', 'w', 'W', 'z', 'Z', '0'...'9' => {

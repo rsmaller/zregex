@@ -3,10 +3,14 @@ const core_types = @import("core_types.zig");
 const ast_types = @import("ast_types.zig");
 const instruction_types = @import("instruction_types.zig");
 
+// -------------------- Code Generation Types --------------------
+
 const Label = struct {
     jmp: usize,
     id: ?usize,
 };
+
+// -------------------- Public Functions --------------------
 
 pub fn emit(allocator: anytype, analyzed_ast: ast_types.AnalyzedAST) ![]instruction_types.Instruction {
     const ast = analyzed_ast.ast;
@@ -36,6 +40,7 @@ pub fn emit(allocator: anytype, analyzed_ast: ast_types.AnalyzedAST) ![]instruct
     return result;
 }
 
+// -------------------- Internal Label Resolution Functions --------------------
 /// Replaces JMP, SPLIT, and SUBROUTINE instruction label values with actual bytecode-pointing values.
 fn propagateFixups(fixups: []usize, labels: []Label, instructions: []instruction_types.Instruction) !void {
     for (0..fixups.len) |i| {
@@ -75,6 +80,9 @@ fn emitGroupLabel(allocator: anytype, labels: *std.ArrayList(Label), instruction
     try labels.append(allocator, .{ .jmp = instruction_ptr.*, .id = grp_id }); 
 }
 
+// -------------------- Internal Code Generation Functions --------------------
+
+/// Generic function that emits a single instruction defined in instruction_types.zig.
 fn emitInstruction(allocator: anytype, instructions: *std.ArrayList(instruction_types.Instruction), fixups: *std.ArrayList(usize), 
     permit_fixups: struct { permit_fixups: bool }, data: instruction_types.Instruction, index_ptr: *usize) !usize {
     try instructions.append(allocator, data);
@@ -90,7 +98,8 @@ fn emitInstruction(allocator: anytype, instructions: *std.ArrayList(instruction_
     return index_ptr.* - 1;
 }
 
-fn ToLiteralInstruction(leaf: ast_types.AtomNode) !instruction_types.Instruction {
+/// Converts a leaf node in the AST to a matching instruction.
+fn atomToInstruction(leaf: ast_types.AtomNode) !instruction_types.Instruction {
     var ret: instruction_types.Instruction = undefined;
     switch (leaf.atom) {
         .any => {
@@ -133,6 +142,7 @@ fn ToLiteralInstruction(leaf: ast_types.AtomNode) !instruction_types.Instruction
     return ret;
 }
 
+/// Traverses the AST in pre-order and emits corresponding instructions.
 fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions: *std.ArrayList(instruction_types.Instruction), 
     fixups: *std.ArrayList(usize), ast: *ast_types.ASTNode, head_ptr: *const ast_types.AnalyzedAST, instruction_ptr: *usize, recursion_level: usize) !void {
     switch (ast.*) {
@@ -164,7 +174,7 @@ fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions
                     }
                 },
                 else => {
-                    _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, try ToLiteralInstruction(leaf), instruction_ptr);
+                    _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, try atomToInstruction(leaf), instruction_ptr);
                 },
             }
         },

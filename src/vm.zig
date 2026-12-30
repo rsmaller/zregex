@@ -1,3 +1,5 @@
+//! This module is the main interface for initializing and 
+//! executing the matching VM.
 const std = @import("std");
 const core_types = @import("core_types.zig");
 const vm_execution_types = @import("vm_execution_types.zig");
@@ -7,8 +9,93 @@ const VMExecutionContext = vm_execution_types.VMExecutionContext;
 const generic_data_structure_types = @import("generic_data_structure_types.zig");
 const Stack = generic_data_structure_types.Stack;
 
+// -------------------- Public Functions --------------------
+
+/// Returns a single match item from the VM.
+pub fn match(allocator: anytype, pattern: *const core_types.Pattern, string: []const u8) !?core_types.Match {
+    try ascii_assertion.assert_ascii_string(string);
+    var i: usize = 0;
+    const bytecode = pattern.bytecode;
+    var main_context = try matchContextStart(allocator, string, bytecode, &i);
+    defer main_context.deinit(allocator); // Should deinit the stack and the groups array.
+    var test_start_ptr: usize = 0;
+    while (test_start_ptr < string.len) : (test_start_ptr += 1) {
+        main_context.ip = i; // ensure to reset ip every time. ip index 0 should be the ALLOC_GROUPS() instruction, which is run only once at the start.
+        main_context.str_ptr = test_start_ptr;
+        main_context.current_group_ptr = null;
+        if (main_context.auto_skip_char) |char| {
+            if (string[test_start_ptr] != char) {
+                test_start_ptr += std.mem.findScalar(u8, string[test_start_ptr..], char) orelse break;
+                main_context.str_ptr = test_start_ptr;
+            }
+        }
+        if (main_context.auto_skip_str) |str| {
+            if (
+                    string.len - test_start_ptr < str.len
+                or !std.mem.eql(
+                    u8,
+                    string[test_start_ptr..test_start_ptr+str.len],
+                    str[0..]
+            )) {
+                continue;
+            }
+        }
+        const current_match = try main_context.internalMatch(allocator, bytecode, string);
+        if (current_match) |success| { // check the match value for null
+            defer success.deinit(allocator);
+            return try matchIndexCorrelate(allocator, pattern, string, success);
+        }
+    }
+    return null;
+}
+
+/// Returns every non-overlapping match item from the VM.
+pub fn matchAll(allocator: anytype, pattern: *const core_types.Pattern, string: []const u8) !?[]core_types.Match {
+    var result = try std.ArrayList(core_types.Match).initCapacity(allocator, 1);
+    defer result.deinit(allocator);
+    try ascii_assertion.assert_ascii_string(string);
+    var i: usize = 0;
+    const bytecode = pattern.bytecode;
+    var main_context = try matchContextStart(allocator, string, bytecode, &i);
+    defer main_context.deinit(allocator); // Should deinit the stack and the groups array.
+    var test_start_ptr: usize = 0;
+    while (test_start_ptr < string.len) : (test_start_ptr += 1) {
+        main_context.ip = i; // ensure to reset ip every time. ip index 0 should be the ALLOC_GROUPS() instruction, which is run only once at the start.
+        main_context.str_ptr = test_start_ptr;
+        main_context.current_group_ptr = null;
+        if (main_context.auto_skip_char) |char| {
+            if (string[test_start_ptr] != char) {
+                test_start_ptr += std.mem.findScalar(u8, string[test_start_ptr..], char) orelse break;
+                main_context.str_ptr = test_start_ptr;
+            }
+        }
+        if (main_context.auto_skip_str) |str| {
+            if (!std.mem.eql(
+                u8,
+                string[test_start_ptr..test_start_ptr+str.len],
+                str[0..]
+            )) {
+                continue;
+            }
+        }
+        const current_match = try main_context.internalMatch(allocator, bytecode, string);
+        if (current_match) |success| { // check the match value for null
+            defer success.deinit(allocator);
+            const this_result = try matchIndexCorrelate(allocator, pattern, string, success);
+            try result.append(allocator, this_result);
+            test_start_ptr = main_context.str_ptr; // Skip past the current match to ensure no overlap.
+        }
+    }
+    if (result.items.len > 0) {
+        return try result.toOwnedSlice(allocator);
+    } else {
+        return null;
+    }
+}
+// -------------------- Internal Functions --------------------
+
 /// Assign groups as part of intermediate matches to a polished match object for the VM to return on a successful match.
-pub fn matchIndexCorrelate(allocator: anytype, pattern: *const core_types.Pattern, string: []const u8, match_item: vm_execution_types.IntermediateMatch) !core_types.Match {
+fn matchIndexCorrelate(allocator: anytype, pattern: *const core_types.Pattern, string: []const u8, match_item: vm_execution_types.IntermediateMatch) !core_types.Match {
     var group_arr = try allocator.alloc(?[:0]const u8, match_item.groups.len);
     @memset(group_arr[0..group_arr.len], null);
     errdefer {
@@ -96,82 +183,3 @@ fn matchContextStart(allocator: anytype, string: []const u8, bytecode: []instruc
     return result;
 }
 
-pub fn match(allocator: anytype, pattern: *const core_types.Pattern, string: []const u8) !?core_types.Match {
-    try ascii_assertion.assert_ascii_string(string);
-    var i: usize = 0;
-    const bytecode = pattern.bytecode;
-    var main_context = try matchContextStart(allocator, string, bytecode, &i);
-    defer main_context.deinit(allocator); // Should deinit the stack and the groups array.
-    var test_start_ptr: usize = 0;
-    while (test_start_ptr < string.len) : (test_start_ptr += 1) {
-        main_context.ip = i; // ensure to reset ip every time. ip index 0 should be the ALLOC_GROUPS() instruction, which is run only once at the start.
-        main_context.str_ptr = test_start_ptr;
-        main_context.current_group_ptr = null;
-        if (main_context.auto_skip_char) |char| {
-            if (string[test_start_ptr] != char) {
-                test_start_ptr += std.mem.findScalar(u8, string[test_start_ptr..], char) orelse break;
-                main_context.str_ptr = test_start_ptr;
-            }
-        }
-        if (main_context.auto_skip_str) |str| {
-            if (
-                    string.len - test_start_ptr < str.len
-                or !std.mem.eql(
-                    u8,
-                    string[test_start_ptr..test_start_ptr+str.len],
-                    str[0..]
-            )) {
-                continue;
-            }
-        }
-        const current_match = try main_context.internalMatch(allocator, bytecode, string);
-        if (current_match) |success| { // check the match value for null
-            defer success.deinit(allocator);
-            return try matchIndexCorrelate(allocator, pattern, string, success);
-        }
-    }
-    return null;
-}
-
-pub fn matchAll(allocator: anytype, pattern: *const core_types.Pattern, string: []const u8) !?[]core_types.Match {
-    var result = try std.ArrayList(core_types.Match).initCapacity(allocator, 1);
-    defer result.deinit(allocator);
-    try ascii_assertion.assert_ascii_string(string);
-    var i: usize = 0;
-    const bytecode = pattern.bytecode;
-    var main_context = try matchContextStart(allocator, string, bytecode, &i);
-    defer main_context.deinit(allocator); // Should deinit the stack and the groups array.
-    var test_start_ptr: usize = 0;
-    while (test_start_ptr < string.len) : (test_start_ptr += 1) {
-        main_context.ip = i; // ensure to reset ip every time. ip index 0 should be the ALLOC_GROUPS() instruction, which is run only once at the start.
-        main_context.str_ptr = test_start_ptr;
-        main_context.current_group_ptr = null;
-        if (main_context.auto_skip_char) |char| {
-            if (string[test_start_ptr] != char) {
-                test_start_ptr += std.mem.findScalar(u8, string[test_start_ptr..], char) orelse break;
-                main_context.str_ptr = test_start_ptr;
-            }
-        }
-        if (main_context.auto_skip_str) |str| {
-            if (!std.mem.eql(
-                u8,
-                string[test_start_ptr..test_start_ptr+str.len],
-                str[0..]
-            )) {
-                continue;
-            }
-        }
-        const current_match = try main_context.internalMatch(allocator, bytecode, string);
-        if (current_match) |success| { // check the match value for null
-            defer success.deinit(allocator);
-            const this_result = try matchIndexCorrelate(allocator, pattern, string, success);
-            try result.append(allocator, this_result);
-            test_start_ptr = main_context.str_ptr; // Skip past the current match to ensure no overlap.
-        }
-    }
-    if (result.items.len > 0) {
-        return try result.toOwnedSlice(allocator);
-    } else {
-        return null;
-    }
-}

@@ -1,4 +1,4 @@
-// An example program using zregex as a dynamic library + C header.
+//! An example program using zregex as a dynamic library with a C-style header.
 const std = @import("std");
 const builtin = @import("builtin");
 const cabi = @import("zregex_header");

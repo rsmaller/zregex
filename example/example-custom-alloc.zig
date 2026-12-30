@@ -1,4 +1,5 @@
-// An example program using zregex as a native zig module.
+//! An example program using zregex as a native zig module with a custom comptime-compatible arena allocator,
+//! which is essentially testing for future use.
 const std = @import("std");
 const zregex = @import("zregex");
 const zalloc = @import("zalloc");

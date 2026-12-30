@@ -1,3 +1,4 @@
+//! zregex is an ascii only engine; this mini-module enforces that.
 const std = @import("std");
 const core_types = @import("core_types.zig");
 

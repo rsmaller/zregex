@@ -1,11 +1,12 @@
-// AST types organized into a single file; accessible via core_types.zig.
+//! AST types organized into a single file; exported types are accessible via core_types.zig.
 const std = @import("std");
 const type_reflection = @import("type_reflection.zig");
 const core_types = @import("core_types.zig");
 const repetition_types = @import("repetition_types.zig");
 const generic_data_structure_types = @import("generic_data_structure_types.zig");
 
-pub const RepetitionNode = struct { // Parent node to another node constructed by a quantifier.
+/// Parent node to another node constructed by a quantifier.
+pub const RepetitionNode = struct { 
     child: *ASTNode,
     reps: repetition_types.RepetitionRangeType,
     rep_type: repetition_types.RepeaterType,
@@ -23,6 +24,7 @@ pub const RepetitionNode = struct { // Parent node to another node constructed b
     }
 };
 
+/// AST component representing any grammatical component in parentheses except subroutines.
 pub const GroupNode = struct {
     expr: *ASTNode,
     id: ?usize,
@@ -68,6 +70,7 @@ pub const GroupNode = struct {
     }
 };
 
+/// AST component representing any elemental component, one that does not contain smaller grammatical units.
 pub const AtomNode = struct {
     atom: union(enum) {
         true_literal: u8,
@@ -132,6 +135,8 @@ pub const AtomNode = struct {
     }
 };
 
+/// AST compnent representing a set of alternation operations.
+/// Same as concatenation but semantically different and in a higher order function.
 pub const AlternationNode = struct {
     parts: []*ASTNode,
     pub fn equals(self: *const AlternationNode, other: AlternationNode) bool {
@@ -145,8 +150,9 @@ pub const AlternationNode = struct {
         }
         return true;
     }
-}; // Same as concatenation but semantically different and in a higher order function.
+}; 
 
+/// AST component representing a set of concatenated nodes.
 pub const ConcatenationNode = struct {
     parts: []*ASTNode, // Operation chaining two characters together.
     pub fn equals(self: *const ConcatenationNode, other: ConcatenationNode) bool {
@@ -181,6 +187,7 @@ pub const ClassNode = struct { // Character class.
     }
 };
 
+/// AST component representing a subroutine.
 pub const SubroutineNode = struct {
     data: union(enum) {
         name: []const u8,
@@ -211,6 +218,8 @@ pub const SubroutineNode = struct {
     }
 };
 
+/// The main pre-analysis AST node type, a union of all the other possible AST 
+/// types. Provides methods for duplicating and checking equality between nodes.
 pub const ASTNode = union(enum) {
     atom: AtomNode,
     concatenation: ConcatenationNode,
@@ -406,7 +415,8 @@ pub const ASTNode = union(enum) {
     }
 };
 
-pub const AnalyzedAST = struct { // User-facing AST returned.
+/// The user-facing AST type returned in a Pattern by the compiler, post-analysis.
+pub const AnalyzedAST = struct { 
     ast: *ASTNode,
     group_count: usize,
     group_ast_stack: generic_data_structure_types.Stack(*ASTNode),

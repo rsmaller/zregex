@@ -1,12 +1,17 @@
-// The core file which contains the primary user-facing types, marked pub.
+//! The core module which contains the primary user-facing types.
 const std = @import("std");
 const type_reflection = @import("type_reflection.zig");
 const vm = @import("vm.zig");
 
-// Imported types from sorted files.
-pub const ast_types = @import("ast_types.zig");
-const instruction_types = @import("instruction_types.zig");
+// -------------------- Public Structure Types --------------------
 
+pub const ast_types = @import("ast_types.zig");
+
+pub const instruction_types = @import("instruction_types.zig");
+
+pub const ASTPrintOptions = @import("printing.zig").ASTPrintOptions;
+
+/// Type which contains allocated information matching group names to IDs and IDs to names.
 pub const NameIDMap = struct {
     name_to_id_map: std.StringHashMap(usize),
     id_to_name_map: std.AutoHashMap(usize, []const u8),
@@ -17,25 +22,7 @@ pub const NameIDMap = struct {
     }
 };
 
-/// Destroys a StringHashMap and assumes it owns the items it contains.
-/// Therefore, it frees the string keys contained in the map as well as
-/// the map itself.
-pub fn destroyNameMap(allocator: anytype, map: *std.StringHashMap(usize)) void {
-    var iter = map.iterator();
-    while (true) {
-        const item = iter.next();
-        if (item) |to_free| {
-            allocator.free(to_free.key_ptr.*);
-        }
-        else { break; }
-    }
-    map.deinit();
-}
-
-pub const ASTPrintOptions = extern struct {
-    show_match_width: bool = false,
-};
-
+/// The post-analysis and post-codegen type the compiler returns.
 pub const Pattern = struct {
     ast: ?ast_types.AnalyzedAST,
     map: NameIDMap,
@@ -87,6 +74,7 @@ pub const Pattern = struct {
     }
 };
 
+/// A regular expression match container the VM returns.
 pub const Match = struct {
     groups: []?[:0]const u8,
     pattern_ptr: *const Pattern,
@@ -109,6 +97,8 @@ pub const Match = struct {
         return self.groups[id];
     }
 };
+
+// -------------------- Public Error Types --------------------
 
 pub const ParsingError = error {
     TokenNotFound,
@@ -156,3 +146,21 @@ pub const MatchError = error {
 pub const DebugError = error {
     PossibleInfiniteLoop,
 };
+
+// -------------------- Public Functions --------------------
+
+/// Destroys a StringHashMap and assumes it owns the items it contains.
+/// Therefore, it frees the string keys contained in the map as well as
+/// the map itself.
+pub fn destroyNameMap(allocator: anytype, map: *std.StringHashMap(usize)) void {
+    var iter = map.iterator();
+    while (true) {
+        const item = iter.next();
+        if (item) |to_free| {
+            allocator.free(to_free.key_ptr.*);
+        }
+        else { break; }
+    }
+    map.deinit();
+}
+

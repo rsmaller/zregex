@@ -1,102 +1,9 @@
+//! This module contains wrapper functions that use Zig's preexisting type reflection API.
+//! Many of these functions are shorthands for various type-based dispatching tasks.
 const std = @import("std");
 const lang = std.lang;
 
 // -------------------- Pointer and Optional Indirection Functions --------------------
-
-/// Returns a pointer type to T of "indirection" levels of indirection.
-pub fn ChainedPointer(T: type, indirection: comptime_int) type {
-    if (indirection <= 0) {
-        return T;
-    } 
-    return ChainedPointer(*T, indirection - 1);
-}
-
-/// Returns a pointer type to T of "indirection" levels of const indirection.
-pub fn ChainedConstPointer(T: type, indirection: comptime_int) type {
-    if (indirection <= 0) {
-        return T;
-    }
-    return ChainedConstPointer(*const T, indirection - 1);
-}
-
-/// Gets the base type of a pointer type; removes all levels of pointer indirection from the pointed-to type.
-pub fn UnwrappedPointer(T: type) type {
-    switch(@typeInfo(T)) {
-        .pointer => |ptr| {
-            return UnwrappedPointer(ptr.child);
-        },
-        else => {
-            return T;
-        }
-    }
-}
-
-/// Counts the number of pointer indirections a pointer type contains.
-pub fn unwrappedPointerIndirectionCount(comptime T: type) comptime_int {
-    switch(@typeInfo(T)) {
-        .pointer => |ptr| {
-            return unwrappedPointerIndirectionCount(ptr.child) + 1;
-        },
-        else => {
-            return 0;
-        }
-    }
-}
-
-/// Gets the base value of a pointer value; dereferences all levels of pointer indirection from the pointed-to value.
-pub fn unwrapPointer(item: anytype) UnwrappedPointer(@TypeOf(item)) {
-    switch(@typeInfo(@TypeOf(item))) {
-        .pointer => {
-            return unwrapPointer(item.*);
-        },
-        else => {
-            return item;
-        }
-    }
-}
-
-/// Will peel back an optional type's optional if present.
-pub fn UnwrappedOptional(T: type) type {
-    switch (@typeInfo(T)) {
-        .optional => |opt| {
-            return opt.child;
-        },
-        else => {
-            return T;
-        }
-    }
-}
-
-/// Will peel back an optional value's optional if present.
-pub fn unwrapOptional(item: anytype) UnwrappedOptional(@TypeOf(item)) {
-    switch(@typeInfo(@TypeOf(item))) {
-        .optional => {
-            return item.?;
-        },
-        else => {
-            return item;
-        }
-    }
-}
-
-/// Will peel back an error union type to an optional of its success payload type.
-/// Turns regular types into optionals as well, only barring void.
-pub fn UnwrappedError(T: type) type {
-    switch (@typeInfo(T)) {
-        .error_union => |err| {
-            if (err.payload == void) { // Here so ?void is not returned;
-                return void;           // the Zig compiler likes to complain about unused expression 
-            }                          // values (of which there can't really be any for ?void) unless the type 
-            return ?err.payload;       // of the expression is void.
-        },
-        else => {
-            if (T == void) {
-                return void;
-            }
-            return ?T;
-        }
-    }
-}
 
 /// Destroys error union data of a type and replaces the type with a filled 
 /// optional value on success and null on an error. If the type of the 
@@ -131,6 +38,104 @@ pub fn absorbError(expr: anytype) UnwrappedError(@TypeOf(expr)) {
     }
 }
 
+/// Will peel back an optional value's optional if present.
+pub fn unwrapOptional(item: anytype) UnwrappedOptional(@TypeOf(item)) {
+    switch(@typeInfo(@TypeOf(item))) {
+        .optional => {
+            return item.?;
+        },
+        else => {
+            return item;
+        }
+    }
+}
+
+/// Counts the number of pointer indirections a pointer type contains.
+pub fn unwrappedPointerIndirectionCount(comptime T: type) comptime_int {
+    switch(@typeInfo(T)) {
+        .pointer => |ptr| {
+            return unwrappedPointerIndirectionCount(ptr.child) + 1;
+        },
+        else => {
+            return 0;
+        }
+    }
+}
+
+/// Gets the base value of a pointer value; dereferences all levels of pointer indirection from the pointed-to value.
+pub fn unwrapPointer(item: anytype) UnwrappedPointer(@TypeOf(item)) {
+    switch(@typeInfo(@TypeOf(item))) {
+        .pointer => {
+            return unwrapPointer(item.*);
+        },
+        else => {
+            return item;
+        }
+    }
+}
+
+// -------------------- Pointer and Optional Indirection Type Factories --------------------
+
+/// Returns a pointer type to T of "indirection" levels of indirection.
+pub fn ChainedPointer(T: type, indirection: comptime_int) type {
+    if (indirection <= 0) {
+        return T;
+    } 
+    return ChainedPointer(*T, indirection - 1);
+}
+
+/// Returns a pointer type to T of "indirection" levels of const indirection.
+pub fn ChainedConstPointer(T: type, indirection: comptime_int) type {
+    if (indirection <= 0) {
+        return T;
+    }
+    return ChainedConstPointer(*const T, indirection - 1);
+}
+
+/// Gets the base type of a pointer type; removes all levels of pointer indirection from the pointed-to type.
+pub fn UnwrappedPointer(T: type) type {
+    switch(@typeInfo(T)) {
+        .pointer => |ptr| {
+            return UnwrappedPointer(ptr.child);
+        },
+        else => {
+            return T;
+        }
+    }
+}
+
+
+/// Will peel back an optional type's optional if present.
+pub fn UnwrappedOptional(T: type) type {
+    switch (@typeInfo(T)) {
+        .optional => |opt| {
+            return opt.child;
+        },
+        else => {
+            return T;
+        }
+    }
+}
+
+/// Will peel back an error union type to an optional of its success payload type.
+/// Turns regular types into optionals as well, only barring void.
+pub fn UnwrappedError(T: type) type {
+    switch (@typeInfo(T)) {
+        .error_union => |err| {
+            if (err.payload == void) { // Here so ?void is not returned;
+                return void;           // the Zig compiler likes to complain about unused expression 
+            }                          // values (of which there can't really be any for ?void) unless the type 
+            return ?err.payload;       // of the expression is void.
+        },
+        else => {
+            if (T == void) {
+                return void;
+            }
+            return ?T;
+        }
+    }
+}
+
 // -------------------- Declaration- and Payload-Fetching Functions --------------------
 
 /// Grabs a union's active tag and returns the payload for it.
@@ -141,11 +146,6 @@ pub fn activeUnionPayload(comptime item: anytype) @TypeOf(@field(item, @tagName(
 /// Grabs kind of a type by fetching the type info union's payload.
 pub fn typeInfoPayload(T: type) @TypeOf(activeUnionPayload(@typeInfo(T))) {
     return activeUnionPayload(@typeInfo(T));
-}
-
-/// Grabs kind of a type by fetching the type of the type info union's payload.
-pub fn TypeInfoPayloadType(T: type) type {
-    return @TypeOf(typeInfoPayload(T));
 }
 
 /// Takes in an array of types from std.builtin.Type and returns a boolean representing whether
@@ -206,6 +206,13 @@ pub fn assertDeclExists(comptime T: type, comptime name: []const u8, comptime de
     @compileError("Type " ++ @typeName(T) ++ " has decl " ++ name ++ " but it is of type " ++ @typeName(payload_type) ++ " and not of the given types");
 }
 
+// -------------------- Declaration- and Payload-Fetching Type Factories --------------------
+
+/// Grabs kind of a type by fetching the type of the type info union's payload.
+pub fn TypeInfoPayloadType(T: type) type {
+    return @TypeOf(typeInfoPayload(T));
+}
+
 // -------------------- Type Printing Functions --------------------
 pub fn printType(out_interface: anytype, comptime T: type) !void {
     const start_stack: [0]type = comptime undefined;
@@ -213,14 +220,14 @@ pub fn printType(out_interface: anytype, comptime T: type) !void {
     try out_interface.print("\n", .{});
 }
 
-fn containsType(comptime arr: []const type, comptime T: type) bool {
+pub fn containsType(comptime arr: []const type, comptime T: type) bool {
     inline for (arr) |item| {
         if (item == T) return true;
     }
     return false;
 }
 
-fn printTypeRecursive(out_interface: anytype, comptime T: type, comptime recursion_stack: []const type, comptime recursion_level: usize) !void {
+pub fn printTypeRecursive(out_interface: anytype, comptime T: type, comptime recursion_stack: []const type, comptime recursion_level: usize) !void {
     if (containsType(recursion_stack, T)) {
         try out_interface.print("{s} <recursive>", .{@typeName(T)});
         return;
