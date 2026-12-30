@@ -470,7 +470,7 @@ fn repeatNextIteration(self: *@This(), jump_index: usize) !void {
 
 /// Wipes frames for completed non-backtrackable constructs (i.e. lookaheads, lookbehinds, and atomics) and restores the VM state with an expected 
 /// input position and instruction pointer.
-fn restoreState(self: *@This(), str_ptr: ?usize, ip: ?usize, recover_frame_tag: type_reflection.Tag(vm_execution_types.StackFrame)) !StackFrame {
+fn restoreState(self: *@This(), str_ptr: ?usize, ip: ?usize, recover_frame_tag: std.meta.Tag(vm_execution_types.StackFrame)) !StackFrame {
     while (self.stack.hasItem()) {
         if (std.meta.activeTag(try self.stack.peek()) == recover_frame_tag) {
             if (str_ptr) |ptr| self.str_ptr = ptr;

@@ -100,18 +100,6 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    const exe_extern = b.addExecutable(.{
-        .name = "example-extern",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("example/example-extern.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "zregex", .module = zregex_mod },
-                .{ .name = "zalloc", .module = zalloc.module("zalloc") },
-            },
-        }),
-    });
     const exe2 = b.addExecutable(.{
         .name = "example2",
         .root_module = b.createModule(.{
@@ -163,7 +151,6 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(exe4);
     b.installArtifact(exe5);
     b.installArtifact(exe_custom_alloc);
-    b.installArtifact(exe_extern);
     // Tests.
     const test_filter = b.option([]const u8, "test-filter", "The target test to run.");
     const exe_tests = b.addTest(.{
