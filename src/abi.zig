@@ -1,6 +1,8 @@
 //! # ZRegex ABI
-//! Frontend for zregex dynamic lib containing CABI-compatible functions which call the zregex main library functions.
-//! The functions in this file are all snake case to match C naming conventions.
+//! The zregex dynamic lib module containing CABI-compatible functions which call 
+//! the zregex main library functions. The functions in this file are all snake case 
+//! to match C naming conventions, and the function names are identical to those in 
+//! "zregex.h".
 const std = @import("std");
 const zregex = @import("zregex");
 const c_headers = @import("c_headers");
@@ -18,13 +20,19 @@ pub const PythonIOWriterCallback = *const fn([*]const u8, usize) callconv(.c) us
 /// printing dispatch, meaning this can be passed to any arbitrary zregex
 /// printing function in place of something like a *std.Io.Writer.
 const CrossPlatformIO = union(enum) {
+    /// Zig I/O structure.
     zig: struct { 
+        /// Standard Zig writer interface.
         io: *std.Io.Writer,
     },
+    /// C I/O structure.
     c: struct {
+        /// C file pointer to be passed to file writer callback as output.
         out_file: *c_headers.FILE,
+        /// C file writer callback.
         callbackFn: CIOWriterCallback,
     },
+    /// Python I/O structure.
     python: struct {
         /// A custom python IO function which takes a string and string length to write to the IO.
         callbackFn: PythonIOWriterCallback, 
@@ -52,45 +60,67 @@ const CrossPlatformIO = union(enum) {
 
 // -------------------- Per-Process Global State Values  --------------------
 
+/// Per-process I/O handle initialized by given init function.
 var io_ref: ?CrossPlatformIO = null;
+/// Per-process allocator backend.
 var gpa = std.heap.DebugAllocator(.{}){};
+/// Per-process allocator.
 const allocator = gpa.allocator();
 
 // -------------------- C-Exported ZRegex Types  --------------------
-
-const BytecodeHandle = ?*opaque {}; // All translate to void * values in C header.
+ 
+/// Possibly null opaque pointer to a pattern; translates to a C void pointer in the corresponding header.
 const PatternHandle = ?*opaque {};
 
+/// Type factory for generating CABI-compatible optional types.
 fn CStyleOptional(T: type) type {
     return extern struct {
+        /// The original datatype passed in to the type factory.
         value: T,
+        /// Boolean where false means this value is "null".
         present: bool,
     };
 }
 
-pub const Match = extern struct { // CABI-compatible reconstruction of zregex match struct with opaque pattern handle and char **groups.
+/// CABI-compatible reconstruction of zregex match struct with opaque pattern handle and char **groups.
+pub const Match = extern struct { 
+    /// An array of optional null-terminated strings representing the groups found by the VM, in order of ID.
     groups: [*]?[*:0]const u8,
-    pattern_ptr: PatternHandle,
+    /// The number of groups in the match, and the length of the groups array.
     group_count: usize,
+    /// A pointer to the pattern used to do matching, typed opaquely.
+    pattern_ptr: PatternHandle,
+    /// Clarifies the opaque pattern pointer to index into groups with a name. 
+    /// Returns null if the name either references a null group or the name is not valid.
     pub fn nameIndex(self: *const @This(), name: []const u8) ?[*:0]const u8 {
         if (@as(*zregex.Pattern, @ptrCast(@alignCast(self.pattern_ptr))).nameToId(name)) |id| {
             return self.groups[id];
         }
         return null;
     }
+    /// Indexes the group array directly with an ID. Returns null if the group 
+    /// referenced by the ID is null or the ID is outside the bounds of the 
+    /// groups array.
     pub fn idIndex(self: *const @This(), id: usize) ?[*:0]const u8 {
+        if (id >= self.group_count) {
+            return null;
+        }
         return self.groups[id];
     }
 };
 
-/// A C-style slice of match pointers.
+/// A C-style slice of match pointers. Match pointers are used because matches
+/// are individually allocated as they are created.
 pub const MultiMatch = extern struct {
+    /// Multi item pointer to match pointer; the .ptr of the slice.
     matches: [*]*Match,
+    /// The length of the slice.
     len: usize,
 };
 
 // -------------------- Internal Functions  --------------------
 
+/// Converts a Zig-style match item to a C-style one.
 fn to_c_match(match_item: ?zregex.Match, pat: *zregex.Pattern) ?*Match {
     if (match_item) |_| {} else {
         return null;
@@ -111,6 +141,7 @@ fn to_c_match(match_item: ?zregex.Match, pat: *zregex.Pattern) ?*Match {
     return allocation;
 }
 
+/// Converts a slice of Zig-style matches to a C-style multi-item match pointer.
 fn to_c_multi_match(match_container: ?[]zregex.Match, pat: *zregex.Pattern) ?*MultiMatch {
     if (match_container) |_| {} else {
         return null;
@@ -140,6 +171,8 @@ fn to_c_multi_match(match_container: ?[]zregex.Match, pat: *zregex.Pattern) ?*Mu
     return allocation;
 }
 
+/// Wrapper that allocates an entire file pointer's contents into a heap-allocated 
+/// string buffer, much like readFileBuf() in the I/O wrapper module. 
 fn c_file_to_str(file: *c_headers.FILE) ![]const u8 {
     var string_builder: std.ArrayList(u8) = try std.ArrayList(u8).initCapacity(allocator, 8);
     defer string_builder.deinit(allocator);
