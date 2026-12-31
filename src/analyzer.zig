@@ -1,3 +1,4 @@
+//! # Analyzer
 //! Module that performs syntax tree analysis and semantic optimization.
 const std = @import("std");
 const ast_types = @import("ast_types.zig");
@@ -43,9 +44,10 @@ pub fn analyze(allocator: anytype, ast: *ast_types.ASTNode) !ast_types.AnalyzedA
     };
 }
 
-/// Checks the width of characters that may be represented by an AST; it does NOT check how many characters the resulting bytecode will consume.
-/// Should only be used for analysis length assertions, like lookbehinds, or debug printing.
-pub fn matchRequirementRange(ast: *const ast_types.ASTNode, mapping: core_types.NameIDMap, group_id_stack: Stack(*ast_types.ASTNode)) !repetition_types.RepetitionRangeType {
+/// Checks the width of characters that may be represented by an AST; it does NOT check how many characters the resulting 
+/// bytecode will consume. Should only be used for analysis length assertions, like lookbehinds, or debug printing.
+pub fn matchRequirementRange(ast: *const ast_types.ASTNode, mapping: core_types.NameIDMap, 
+    group_id_stack: Stack(*ast_types.ASTNode)) !repetition_types.RepetitionRangeType {
     var result = repetition_types.RepetitionRangeType{ .min = 0, .max = .{ .bounded = 0 } };
     switch (ast.*) {
         .group => |grp| { // set ID, increment, and then recurse for group.
@@ -172,7 +174,7 @@ fn resolveASTRecursion(ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, g
         .subroutine => |*subrout| {
             const id: usize = switch(subrout.data) {
                 .id => |sw_id| sw_id,
-                .name => |name| mapping.name_to_id_map.get(name) orelse return core_types.AnalysisError.InvalidGroupName,
+                .name => |name| mapping.name_to_id_map.get(name) orelse return core_types.AnalysisError.NonExistentGroupName,
             };
             if (local_group_id_stack.hasItem()) {
                 for (local_group_id_stack.data) |item| {
@@ -323,12 +325,12 @@ fn groupIDAnalyze(ast: *ast_types.ASTNode, group_count: usize, name_map: core_ty
                     switch (ref) {
                         .name => |name| {
                             if (!name_map.name_to_id_map.contains(name)) {
-                                return core_types.AnalysisError.InvalidGroupName;
+                                return core_types.AnalysisError.NonExistentGroupName;
                             }
                         },
                         .id => |id| {
                             if (id >= group_count) {
-                                return core_types.AnalysisError.InvalidGroupID;
+                                return core_types.AnalysisError.NonExistentGroupID;
                             }
                         }
                     }
@@ -340,12 +342,12 @@ fn groupIDAnalyze(ast: *ast_types.ASTNode, group_count: usize, name_map: core_ty
             switch (subrout.data) {
                 .id => |id| {
                     if (id >= group_count) {
-                        return core_types.AnalysisError.InvalidGroupID;
+                        return core_types.AnalysisError.NonExistentGroupID;
                     }
                 },
                 .name => |name| {
                     if (!name_map.name_to_id_map.contains(name)) {
-                        return core_types.AnalysisError.InvalidGroupName; // May not be possible to reach this branch.
+                        return core_types.AnalysisError.NonExistentGroupName; // May not be possible to reach this branch.
                     }
                 },
             }
@@ -830,7 +832,7 @@ fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), 
             if (!subrout.recursive) {
                 const id: usize = switch(subrout.data) {
                     .id => |sw_id| sw_id,
-                    .name => |name| mapping.name_to_id_map.get(name) orelse return core_types.AnalysisError.InvalidGroupName,
+                    .name => |name| mapping.name_to_id_map.get(name) orelse return core_types.AnalysisError.NonExistentGroupName,
                 };
                 try traverseASTForPrefix(allocator, string_builder, try group_ast_stack.fetchAtIndex(id), mapping, group_ast_stack, concat_broken);
             } else {

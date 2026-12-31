@@ -1,3 +1,4 @@
+//! # Parser
 //! This module parses a regular expression pattern string and returns a pre-analysis AST for it.
 const std = @import("std");
 const zregex = @import("root.zig");

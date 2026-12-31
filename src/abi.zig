@@ -1,3 +1,4 @@
+//! # ZRegex ABI
 //! Frontend for zregex dynamic lib containing CABI-compatible functions which call the zregex main library functions.
 //! The functions in this file are all snake case to match C naming conventions.
 const std = @import("std");

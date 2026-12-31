@@ -1,3 +1,5 @@
+//! # Code Generation
+//! This module provides functions for emitting regular expression bytecode from an AST.
 const std = @import("std");
 const core_types = @import("core_types.zig");
 const ast_types = @import("ast_types.zig");
@@ -136,7 +138,7 @@ fn atomToInstruction(leaf: ast_types.AtomNode) !instruction_types.Instruction {
             ret = .{ .match_whitespace = leaf.inverted };
         },
         .backref, .range => {
-            return core_types.CodegenError.InvalidLiteral;
+            return core_types.CodegenError.UnreachableBranch;
         },
     }
     return ret;
@@ -149,7 +151,7 @@ fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions
         .subroutine => |subrout| {
             switch (subrout.data) {
                 .name => |name| {
-                    const id = head_ptr.map.name_to_id_map.get(name) orelse return core_types.CodegenError.BadAnalysis;
+                    const id = head_ptr.map.name_to_id_map.get(name) orelse return core_types.CodegenError.UnreachableBranch;
                     _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = true }, 
                         instruction_types.Instruction{ .subroutine = .{ .id = id, .jmp = id } }, instruction_ptr);     
                 },
@@ -168,7 +170,7 @@ fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions
                             _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, .{ .backref = id }, instruction_ptr);
                         },
                         .name => |name| {
-                            const id = head_ptr.map.name_to_id_map.get(name) orelse return core_types.CodegenError.BadAnalysis;
+                            const id = head_ptr.map.name_to_id_map.get(name) orelse return core_types.CodegenError.UnreachableBranch;
                             _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, .{ .backref = id, }, instruction_ptr);
                         }
                     }
@@ -213,7 +215,7 @@ fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions
                         try emitLabel(allocator, labels, instruction_ptr);
                         _ = try emitInstruction(allocator, instructions, fixups, .{ .permit_fixups = false }, .{ .capture_end = id }, instruction_ptr);
                     } else {
-                        return core_types.CodegenError.NullGroupID;
+                        return core_types.CodegenError.UnreachableBranch;
                     }
                 },
                 .non_capturing => |grp_type| {
@@ -288,7 +290,7 @@ fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions
                     },
                     .word_boundary, .line_start_anchor, .line_end_anchor, .global_start_anchor, .global_end_anchor, 
                     .loose_global_end_anchor, .any, .backref => {
-                        return core_types.CodegenError.InvalidClassChild;
+                        return core_types.CodegenError.UnreachableBranch;
                     },
                     .whitespace => {
                         mask_change_val = WHITESPACE_MASK;

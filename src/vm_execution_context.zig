@@ -1,3 +1,4 @@
+//! # VM Execution Context
 //! This module represents the VMExecutionContext struct.
 //! It is exposed as a type in vm_execution_types.
 const std = @import("std");
@@ -72,7 +73,7 @@ pub fn deinit(self: *@This(), allocator: anytype) void {
 
 pub fn incrementStrPtr(self: *@This(), amount: usize) !void {
     if (self.str_ptr + amount > self.string.len) { 
-        return core_types.MatchError.InvalidMatchIndexRange;
+        return core_types.MatchError.EndOfString;
     } else {
         self.str_ptr += amount;
     }
@@ -80,7 +81,7 @@ pub fn incrementStrPtr(self: *@This(), amount: usize) !void {
 
 pub fn setStrPtr(self: *@This(), ptr: usize) !void {
     if (ptr > self.string.len) {
-        return core_types.MatchError.InvalidMatchIndexRange;
+        return core_types.MatchError.EndOfString;
     } else {
         self.str_ptr = ptr;
     }
@@ -246,7 +247,7 @@ pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction
                     try self.ret();
                 } else {
                     if (self.str_ptr > string.len) {
-                        return core_types.MatchError.InvalidMatchIndexRange;
+                        return core_types.MatchError.EndOfString;
                     }
                     (try (try self.currentGroupReference()).peekPtr()).end = self.str_ptr;
                     const group_frame = try self.currentGroupFrame();
@@ -437,7 +438,7 @@ fn repeatNextIteration(self: *@This(), jump_index: usize) !void {
     if (try self.currentRepFrameReference()) |frame_ref| { // Iterating means the repetition frame should never be null.
         current_frame_ref = frame_ref;
     } else {
-        return core_types.MatchError.NullStackFrame;
+        return core_types.MatchError.InvalidStackFrameMemberAccess;
     }
     current_frame_ref.current_count += 1;
     self.repetition_consumed_input = self.str_ptr > current_frame_ref.previous_str_ptr;

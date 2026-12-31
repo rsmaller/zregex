@@ -1,3 +1,4 @@
+//! # VM Execution Types
 //! Contains other VM execution related types that are not directly baked into the VM's execution context.
 const std = @import("std");
 const core_types = @import("core_types.zig");

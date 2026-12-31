@@ -1,3 +1,4 @@
+//! # ZRegex Data Structures
 //! This module contains generalized data structures.
 const std = @import("std");
 const core_types = @import("core_types.zig");
@@ -8,6 +9,7 @@ pub fn Stack(T: type) type {
         data: []T,
         size: usize,
         allocator: std.mem.Allocator,
+        /// Initializes the stack with a starting capacity of 4 elements.
         pub fn init(allocator: anytype) !Stack(T) {
             return .{
                 .data = try allocator.alloc(T, 4),

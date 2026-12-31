@@ -1,3 +1,4 @@
+//! # VM
 //! This module is the main interface for initializing and 
 //! executing the matching VM.
 const std = @import("std");
@@ -113,7 +114,7 @@ fn matchIndexCorrelate(allocator: anytype, pattern: *const core_types.Pattern, s
                 group_arr[i] = allocation;
             } else if (group.start > non_null_end or group.start >= string.len or non_null_end > string.len) { // End can be equal to string.len if match slices to the very end of string.
                 std.debug.print("Group {d}:: Strlen: {d}, start: {d}, end: {d}\n", .{i, string.len, group.start, non_null_end});
-                return core_types.MatchError.InvalidMatchIndexRange;
+                return core_types.MatchError.EndOfString;
             } else {
                 const string_slice = string[group.start..non_null_end];
                 const allocation = try allocator.allocSentinel(u8, string_slice.len, 0);

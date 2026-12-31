@@ -1,3 +1,4 @@
+//! # Repetition Types
 //! This module contains generic bounded repetition types that are used in multiple areas (AST, codegen, VM)
 pub const RepeaterType = enum {
     greedy,

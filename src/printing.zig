@@ -1,3 +1,4 @@
+//! # Printing
 //! This module handles the printing and formatting of internal data types the zregex compiler 
 //! and VM emit.
 const std = @import("std");

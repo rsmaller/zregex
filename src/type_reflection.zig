@@ -1,3 +1,4 @@
+//! # Type Reflection API
 //! This module contains wrapper functions that use Zig's preexisting type reflection API.
 //! Many of these functions are shorthands for various type-based dispatching tasks.
 const std = @import("std");

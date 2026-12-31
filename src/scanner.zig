@@ -1,3 +1,4 @@
+//! # Scanner
 //! This module is a single datatype; a scanner context structure.
 //! Scanning functions will look through the target string and increment the string pointer; they do not consider parsing-level grammar 
 //! and therefore do not heap allocate any AST nodes. These functions can only return the following:

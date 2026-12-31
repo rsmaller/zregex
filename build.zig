@@ -75,6 +75,19 @@ pub fn build(b: *std.Build) void {
     zregex_build_options.addOption(?usize, "repunroll", repunroll);
     zregex_mod.addOptions("zregex_build_options", zregex_build_options);
 
+    // Generate documentation.
+    const docs = b.addObject(.{
+        .name = "zregex-docs",
+        .root_module = zregex_mod,
+    });
+    docs.root_module.strip = false;
+    const install_docs = b.addInstallDirectory(.{
+        .source_dir = docs.getEmittedDocs(),
+        .install_dir = .prefix,
+        .install_subdir = "docs",
+    });
+    b.getInstallStep().dependOn(&install_docs.step);
+
     // Executables.
     b.installArtifact(zregex_dylib);
     const exe = b.addExecutable(.{

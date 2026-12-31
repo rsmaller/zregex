@@ -1,3 +1,4 @@
+//! # ZRegex Cross-ABI I/O
 //! A small IO wrapper file for opening files and reading files into a buffer for the VM to use.
 const std = @import("std");
 

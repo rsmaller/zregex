@@ -1,3 +1,4 @@
+//! # ZRegex
 //! The primary module for zregex; primarily exposes the compilation method, 
 //! compiled pattern type with matching methods, and the match container type. 
 const std = @import("std");
@@ -8,12 +9,10 @@ const printing = @import("printing.zig");
 
 // -------------------- Public Types --------------------
 
-// Type reflection wrapper API provided to the end user for declaration checks; they are useful!
 pub const type_reflection = @import("type_reflection.zig"); 
 
-// The main type interface to be exposed to the user.
 pub const core_types = @import("core_types.zig"); 
-                                                  
+  
 pub const custom_file_io = @import("custom_file_io.zig");
 
 // Types that are re-namespaced to the root of the module to increase brevity of the type when used.

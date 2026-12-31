@@ -1,3 +1,4 @@
+//! # AST Types
 //! AST types organized into a single file; exported types are accessible via core_types.zig.
 const std = @import("std");
 const type_reflection = @import("type_reflection.zig");
@@ -10,6 +11,7 @@ pub const RepetitionNode = struct {
     child: *ASTNode,
     reps: repetition_types.RepetitionRangeType,
     rep_type: repetition_types.RepeaterType,
+    /// A deep traversal check of equality between nodes.
     pub fn equals(self: *const RepetitionNode, other: RepetitionNode) bool {
         if (!self.reps.equals(other.reps)) {
             return false;
@@ -41,6 +43,7 @@ pub const GroupNode = struct {
         },
     },
     negated: bool,
+    /// A deep traversal check of equality between nodes.
     pub fn equals(self: *const GroupNode, other: GroupNode) bool {
         if (std.meta.activeTag(self.type) != std.meta.activeTag(other.type)) {
             return false;
@@ -94,6 +97,7 @@ pub const AtomNode = struct {
         },
     },
     inverted: bool,
+    /// A deep traversal check of equality between nodes.
     pub fn equals(self: *const AtomNode, other: AtomNode) bool {
         if (std.meta.activeTag(self.atom) != std.meta.activeTag(other.atom)) {
             return false;
@@ -139,6 +143,7 @@ pub const AtomNode = struct {
 /// Same as concatenation but semantically different and in a higher order function.
 pub const AlternationNode = struct {
     parts: []*ASTNode,
+    /// A deep traversal check of equality between nodes.
     pub fn equals(self: *const AlternationNode, other: AlternationNode) bool {
         if (self.parts.len != other.parts.len) {
             return false;
@@ -154,7 +159,8 @@ pub const AlternationNode = struct {
 
 /// AST component representing a set of concatenated nodes.
 pub const ConcatenationNode = struct {
-    parts: []*ASTNode, // Operation chaining two characters together.
+    parts: []*ASTNode,
+    /// A deep traversal check of equality between nodes.
     pub fn equals(self: *const ConcatenationNode, other: ConcatenationNode) bool {
         if (self.parts.len != other.parts.len) {
             return false;
@@ -168,9 +174,11 @@ pub const ConcatenationNode = struct {
     }
 };
 
-pub const ClassNode = struct { // Character class.
+/// AST component representing a character class.
+pub const ClassNode = struct {
     items: []AtomNode,
     negated: bool,
+    /// A deep traversal check of equality between nodes.
     pub fn equals(self: *const ClassNode, other: ClassNode) bool {
         if (self.negated != other.negated) {
             return false;
@@ -193,13 +201,16 @@ pub const SubroutineNode = struct {
         name: []const u8,
         id: usize,
     },
-    recursive: bool, // Used during analysis; recursive subroutines can't have their match lengths functionally calculated.
+    /// Used during analysis; recursive subroutines can't have their match lengths functionally calculated.
+    recursive: bool, 
+    /// Returns the group ID represented by the subroutine, even if the subroutine is declared by group name.
     pub fn id(self: *const @This(), name_map: core_types.NameIDMap) !usize {
         return switch(self.data) {
             .id => |sw_id| sw_id,
-            .name => |name| name_map.name_to_id_map.get(name) orelse return core_types.AnalysisError.InvalidGroupName,
+            .name => |name| name_map.name_to_id_map.get(name) orelse return core_types.AnalysisError.NonExistentGroupName,
         };
     }
+    /// A deep traversal check of equality between nodes.
     pub fn equals(self: *const @This(), other: @This()) bool {
         if (std.meta.activeTag(self.data) != std.meta.activeTag(other.data)) return false;
         switch(self.data) {
@@ -230,7 +241,7 @@ pub const ASTNode = union(enum) {
     subroutine: SubroutineNode,
     epsilon: void, // Generic empty node.
     failed_parse: void,
-    /// Allows one to create simple void-valued tag nodes in-place.
+    /// Creates simple void-valued tag nodes in-place.
     pub fn create(allocator: std.mem.Allocator, comptime tag: anytype) !*@This() {
         const ret = try allocator.create(@This());
         if (comptime @FieldType(@This(), @tagName(tag)) == void) { 
@@ -240,7 +251,7 @@ pub const ASTNode = union(enum) {
         }
         return ret;
     }
-    /// Allows one to create any AST node (with data) in-place.
+    /// Creates any AST node (with data) in-place.
     pub fn createWithData(allocator: std.mem.Allocator, data: ASTNode) !*@This() {
         const ret = try allocator.create(@This());
         ret.* = data;
@@ -306,6 +317,7 @@ pub const ASTNode = union(enum) {
         }
         return ret;
     }
+    /// A deep traversal check of equality between nodes, switching between nodes of respective types.
     pub fn equals(self: *const ASTNode, other: *const ASTNode) bool { // ASTs should be stored as pointers; expects comparison between pointer types.
         if (std.meta.activeTag(self.*) != std.meta.activeTag(other.*)) {
             return false;
@@ -351,6 +363,7 @@ pub const ASTNode = union(enum) {
         }
         return true;
     }
+    /// Frees the AST in post-order traversal.
     pub fn deinit(self: *@This(), allocator: std.mem.Allocator) void {
         switch (self.*) {
             .atom => |atom| {
@@ -417,14 +430,27 @@ pub const ASTNode = union(enum) {
 
 /// The user-facing AST type returned in a Pattern by the compiler, post-analysis.
 pub const AnalyzedAST = struct { 
+    /// The AST returned by the parser, decorated with post-analysis information.
     ast: *ASTNode,
+    /// The number of groups the AST contains. Useful during code generation.
     group_count: usize,
+    /// A stack (primarily used as an array) of AST nodes, where each node is a 
+    /// group stored at the index of their ID.
     group_ast_stack: generic_data_structure_types.Stack(*ASTNode),
+    /// An optional string literal contained within the pattern the analyzer found
+    /// that can be searched for before entering the VM to do a match. In other words,
+    /// this is for prefix-skip optimization.
     prefix: ?[]const u8,
-    map: core_types.NameIDMap, // AST does not own this map.
-    allocator: std.mem.Allocator, // The analyzed AST
+    /// The group naming map later used for indexing match groups by name.
+    /// The AnalyzedAST type does not own this map, therefore it does not free it.
+    map: core_types.NameIDMap, 
+    /// The allocator used for parsing, analysis, and code generation.
+    allocator: std.mem.Allocator, 
+    /// Deinitializes the contained AST, AST ID reference list, and prefix.
+    /// For the sake of not bloating the namespace, and not exploding the size 
+    /// of the AST, each node does not contain its own allocator.
     pub fn deinit(self: *@This()) void {
-        self.ast.deinit(self.allocator); // For the sake of not bloating the namespace, and not exploding the size of the AST, each node does not contain its own allocator.
+        self.ast.deinit(self.allocator); 
         self.group_ast_stack.deinit();
         if (self.prefix) |pref| {
             self.allocator.free(pref);
