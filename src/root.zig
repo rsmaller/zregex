@@ -1,6 +1,8 @@
 //! # ZRegex
 //! The primary module for zregex; primarily exposes the compilation method, 
 //! compiled pattern type with matching methods, and the match container type. 
+//!
+//! [Documentation Landing Page]() 
 const std = @import("std");
 const analyzer = @import("analyzer.zig");
 const parser = @import("parser.zig");

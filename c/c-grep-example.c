@@ -31,7 +31,7 @@ int main(int argc, char **argv) {
         for (size_t i=0; i<my_match->len; i++) {
             printf("MATCH:\n");
             zregex_print_match(my_match->matches[i]);
-            printf("\n\n");
+            printf("\n");
         }
     } else {
         printf("<NULL>\n");

@@ -45,24 +45,27 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     const zalloc = b.dependency("zalloc", .{});
+
     // ZRegex internal modules.
     const zregex_mod = b.addModule("zregex", .{
         .root_source_file = b.path("src/root.zig"),
+        .optimize = optimize,
         .target = target,
+    });
+    const zregex_abi_mod = b.addModule("zregex_abi", .{
+        .root_source_file = b.path("abi/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{
+            .{ .name = "zregex", .module = zregex_mod },
+            .{ .name = "c_headers", .module = c_headers.mod },
+        },
     });
     const zregex_dylib = b.addLibrary(.{
         .name = "zregex",
         .linkage = .dynamic,
-        .root_module = b.addModule("zregex_abi", .{
-            .root_source_file = b.path("src/abi.zig"),
-            .target = target,
-            .optimize = optimize,
-            .link_libc = true,
-            .imports = &.{
-                .{ .name = "zregex", .module = zregex_mod },
-                .{ .name = "c_headers", .module = c_headers.mod },
-            },
-        }),
+        .root_module = zregex_abi_mod,
     });
 
     // Main library build options.
@@ -76,29 +79,27 @@ pub fn build(b: *std.Build) void {
     zregex_mod.addOptions("zregex_build_options", zregex_build_options);
 
     // Generate documentation.
-    const mod_docs = b.addObject(.{
-        .name = "zregex-mod-docs",
-        .root_module = zregex_mod,
+    const zregex_doc_mod = b.addModule("docs", .{
+        .root_source_file = b.path("docs/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "zregex", .module = zregex_mod },
+            .{ .name = "zregex_abi", .module = zregex_abi_mod },
+        },
     });
-    mod_docs.root_module.strip = false;
-    const install_mod_docs = b.addInstallDirectory(.{
-        .source_dir = mod_docs.getEmittedDocs(),
+    const zregex_docs = b.addObject(.{
+        .name = "docs",
+        .root_module = zregex_doc_mod,
+    });
+    zregex_docs.root_module.strip = false;
+    const install_docs = b.addInstallDirectory(.{
+        .source_dir = zregex_docs.getEmittedDocs(),
         .install_dir = .prefix,
-        .install_subdir = "mod-docs",
+        .install_subdir = "docs",
     });
-    b.getInstallStep().dependOn(&install_mod_docs.step);
+    b.getInstallStep().dependOn(&install_docs.step);
     
-    // const abi_docs = b.addObject(.{
-    //     .name = "zregex-abi-docs",
-    //     .root_module = zregex_dylib,
-    // });
-    mod_docs.root_module.strip = false;
-    const install_abi_docs = b.addInstallDirectory(.{
-        .source_dir = zregex_dylib.getEmittedDocs(),
-        .install_dir = .prefix,
-        .install_subdir = "abi-docs",
-    });
-    b.getInstallStep().dependOn(&install_abi_docs.step);
     // Executables.
     b.installArtifact(zregex_dylib);
     const exe = b.addExecutable(.{
@@ -170,7 +171,7 @@ pub fn build(b: *std.Build) void {
         }),
     });
     b.installArtifact(exe);
-    b.installArtifact(exe2);
+    // b.installArtifact(exe2);
     b.installArtifact(exe3);
     b.installArtifact(exe4);
     b.installArtifact(exe5);

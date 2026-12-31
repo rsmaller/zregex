@@ -214,6 +214,20 @@ pub fn TypeInfoPayloadType(T: type) type {
     return @TypeOf(typeInfoPayload(T));
 }
 
+// /// Creates a bogus function in-place based on a signature.
+pub fn BogusFunction(comptime Signature: type) Signature {
+    const func: Signature = undefined;
+    return func;
+    // switch (@typeInfo(Signature)) {
+    //     .@"fn" => |func| {
+    //         _ = func;
+    //     },
+    //     else => {
+    //         @compileError("Expected function type, received " ++ @typeName(Signature));
+    //     },
+    // }
+} 
+
 // -------------------- Type Printing Functions --------------------
 pub fn printType(out_interface: anytype, comptime T: type) !void {
     const start_stack: [0]type = comptime undefined;

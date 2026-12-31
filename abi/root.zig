@@ -2,7 +2,9 @@
 //! The zregex dynamic lib module containing CABI-compatible functions which call 
 //! the zregex main library functions. The functions in this file are all snake case 
 //! to match C naming conventions, and the function names are identical to those in 
-//! "zregex.h".
+//! [zregex.h](https://github.com/rsmaller/zregex/blob/main/include/zregex.h).
+//!
+//! [Documentation Landing Page]() 
 const std = @import("std");
 const zregex = @import("zregex");
 const c_headers = @import("c_headers");
@@ -68,7 +70,7 @@ var gpa = std.heap.DebugAllocator(.{}){};
 const allocator = gpa.allocator();
 
 // -------------------- C-Exported ZRegex Types  --------------------
- 
+
 /// Possibly null opaque pointer to a pattern; translates to a C void pointer in the corresponding header.
 const PatternHandle = ?*opaque {};
 
@@ -192,12 +194,12 @@ pub export fn zregex_init_zig(io_handle: *std.Io.Writer) callconv(.c) void { // 
 }
 
 /// Hook into C's IO with a file pointer and a file writer function.
-pub export fn zregex_init_c(io_handle: *c_headers.FILE, callbackFn: *CIOWriterCallback) callconv(.c) void {
+pub export fn zregex_init_c(io_handle: *c_headers.FILE, callbackFn: CIOWriterCallback) callconv(.c) void {
     io_ref = .{.c = .{ .out_file = io_handle, .callbackFn = @alignCast(@ptrCast(callbackFn)) } };
 }
 
 /// Hook into python's IO with a custom callback that takes a string and a length.
-pub export fn zregex_init_python(callbackFn: *PythonIOWriterCallback) callconv(.c) void {
+pub export fn zregex_init_python(callbackFn: PythonIOWriterCallback) callconv(.c) void {
     io_ref = .{.python = .{.callbackFn = @alignCast(@ptrCast(callbackFn)) } };
 }
 
@@ -368,7 +370,7 @@ pub export fn zregex_id_index(match_handle: *Match, id: usize) callconv(.c) ?[*:
     }
 }
 
-// Returns a C-style optional that contains the id corresponding to a specific name in a ZRegex pattern.
+/// Returns a C-style optional that contains the id corresponding to a specific name in a ZRegex pattern.
 pub export fn zregex_name_to_id(pattern_handle: PatternHandle, name: [*:0]const u8) callconv(.c) CStyleOptional(usize) {
     const pat: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
     const cap_id: ?usize = pat.nameToId(std.mem.span(name));
@@ -379,9 +381,9 @@ pub export fn zregex_name_to_id(pattern_handle: PatternHandle, name: [*:0]const 
     }
 }
 
-// Allocates a new string representing the name corresponding with the id, if present. 
-// Names are stored internally as non-sentinel slices of the string they're compiled from,
-// therefore a new allocation is necessary.
+/// Allocates a new string representing the name corresponding with the id, if present. 
+/// Names are stored internally as non-sentinel slices of the string they're compiled from,
+/// therefore a new allocation is necessary.
 pub export fn zregex_id_to_name(pattern_handle: PatternHandle, id: usize) callconv(.c) ?[*:0]const u8 {
     const pat: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
     const name = pat.idToName(id);
@@ -416,3 +418,4 @@ pub export fn zregex_destroy_multi_match(multi_match_handle: *MultiMatch) void {
         zregex_destroy_match(multi_match_handle.matches[i]);
     }
 }
+
