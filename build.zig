@@ -171,7 +171,7 @@ pub fn build(b: *std.Build) void {
         }),
     });
     b.installArtifact(exe);
-    // b.installArtifact(exe2);
+    b.installArtifact(exe2);
     b.installArtifact(exe3);
     b.installArtifact(exe4);
     b.installArtifact(exe5);
