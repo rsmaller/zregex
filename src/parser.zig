@@ -13,7 +13,7 @@ const ScanContext = @import("scanner.zig");
 // -------------------- Public Compilation Functions --------------------
 
 /// The primary function which does parsing of a pattern string and returns the entire pattern string's AST.
-pub fn parse(allocator: anytype, str_to_parse: []const u8) !*ASTNode {
+pub fn parse(allocator: std.mem.Allocator, str_to_parse: []const u8) !*ASTNode {
     try ascii_assertion.assert_ascii_string(str_to_parse);
     var scanner: ScanContext = .init(str_to_parse);
     var ast = if (str_to_parse.len > 0) (try parseExpr(allocator, &scanner)) else try ASTNode.create(allocator, .epsilon);
@@ -29,7 +29,7 @@ pub fn parse(allocator: anytype, str_to_parse: []const u8) !*ASTNode {
 // -------------------- Internal Parsing Functions --------------------
 
 /// The main parsing function which handles alternation syntax.
-fn parseExpr(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
+fn parseExpr(allocator: std.mem.Allocator, scanner: *ScanContext) anyerror!*ASTNode {
     const len = scanner.strlen();
     if (scanner.ptr() >= len) return core_types.ParsingError.EndOfString;
     var result = try ASTNode.create(allocator, .failed_parse);
@@ -73,7 +73,7 @@ fn parseExpr(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
 }
 
 /// Parsing function which handles concatenation syntax.
-fn parseTerm(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
+fn parseTerm(allocator: std.mem.Allocator, scanner: *ScanContext) anyerror!*ASTNode {
     const len = scanner.strlen();
     if (scanner.ptr() >= len) return core_types.ParsingError.EndOfString;
     var result = try ASTNode.create(allocator, .failed_parse);
@@ -109,7 +109,7 @@ fn parseTerm(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
 }
 
 /// Parsing function which parses groups, character classes, or regular characters (atoms) and their postfix quantifiers.
-fn parseFactor(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
+fn parseFactor(allocator: std.mem.Allocator, scanner: *ScanContext) anyerror!*ASTNode {
     const len = scanner.strlen();
     if (scanner.ptr() >= len) return core_types.ParsingError.EndOfString;
 
@@ -158,7 +158,7 @@ fn parseFactor(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
 }
 
 /// Parsing function which handles groupings.
-fn parseGroupExpr(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
+fn parseGroupExpr(allocator: std.mem.Allocator, scanner: *ScanContext) anyerror!*ASTNode {
     const len = scanner.strlen();
     if (scanner.ptr() >= len) return core_types.ParsingError.EndOfString;
     const result: *ASTNode = try ASTNode.create(allocator, .failed_parse);
@@ -209,7 +209,7 @@ fn parseGroupExpr(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
 }
 
 /// Parsing function which handles character classes.
-fn parseCharClass(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
+fn parseCharClass(allocator: std.mem.Allocator, scanner: *ScanContext) anyerror!*ASTNode {
     if (scanner.ptr() >= scanner.strlen()) return core_types.ParsingError.EndOfString;
     var result_list = try std.ArrayList(ast_types.AtomNode).initCapacity(allocator, 1);
     defer {
@@ -240,7 +240,7 @@ fn parseCharClass(allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
 }
 
 /// Parsing function which handles postfix quantifier operations on atom nodes (i.e. {1}, +, *, etc.)
-fn parseQuantifiers(atom: *ASTNode, allocator: anytype, scanner: *ScanContext) anyerror!*ASTNode {
+fn parseQuantifiers(atom: *ASTNode, allocator: std.mem.Allocator, scanner: *ScanContext) anyerror!*ASTNode {
     var count_min: usize = undefined;
     var count_max: repetition_types.RepetitionBoundType = undefined;
     if (scanner.ptr() >= scanner.strlen()) {
@@ -306,7 +306,7 @@ fn parseQuantifiers(atom: *ASTNode, allocator: anytype, scanner: *ScanContext) a
 
 /// Parses a single character which does not have a special syntactic function. Note that an escaped character, metacharacter or otherwise,
 /// which meets this description is parsed here (i.e. \d, \n, a, ., etc.)
-fn parseAtom(allocator: anytype, scanner: *ScanContext, char_to_set: u8, metacharacter: bool) anyerror!*ASTNode {
+fn parseAtom(allocator: std.mem.Allocator, scanner: *ScanContext, char_to_set: u8, metacharacter: bool) anyerror!*ASTNode {
     var atom_result: ast_types.AtomNode = undefined;
     switch (metacharacter) {
         true => {

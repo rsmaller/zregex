@@ -14,7 +14,7 @@ const Label = struct {
 
 // -------------------- Public Functions --------------------
 
-pub fn emit(allocator: anytype, analyzed_ast: ast_types.AnalyzedAST) ![]instruction_types.Instruction {
+pub fn emit(allocator: std.mem.Allocator, analyzed_ast: ast_types.AnalyzedAST) ![]instruction_types.Instruction {
     const ast = analyzed_ast.ast;
     const group_count = analyzed_ast.group_count;
     var labels = try std.ArrayList(Label).initCapacity(allocator, 8); // Array where each index is a label and the data stored there is where the label jumps to.
@@ -74,18 +74,18 @@ fn propagateFixups(fixups: []usize, labels: []Label, instructions: []instruction
     }
 }
 
-fn emitLabel(allocator: anytype, labels: *std.ArrayList(Label), instruction_ptr: *usize) !void { // Emits a jump reference label at the current instruction pointer.
+fn emitLabel(allocator: std.mem.Allocator, labels: *std.ArrayList(Label), instruction_ptr: *usize) !void { // Emits a jump reference label at the current instruction pointer.
     try labels.append(allocator, .{ .jmp = instruction_ptr.*, .id = null });
 }
 
-fn emitGroupLabel(allocator: anytype, labels: *std.ArrayList(Label), instruction_ptr: *usize, grp_id: usize) !void {
+fn emitGroupLabel(allocator: std.mem.Allocator, labels: *std.ArrayList(Label), instruction_ptr: *usize, grp_id: usize) !void {
     try labels.append(allocator, .{ .jmp = instruction_ptr.*, .id = grp_id }); 
 }
 
 // -------------------- Internal Code Generation Functions --------------------
 
 /// Generic function that emits a single instruction defined in instruction_types.zig.
-fn emitInstruction(allocator: anytype, instructions: *std.ArrayList(instruction_types.Instruction), fixups: *std.ArrayList(usize), 
+fn emitInstruction(allocator: std.mem.Allocator, instructions: *std.ArrayList(instruction_types.Instruction), fixups: *std.ArrayList(usize), 
     permit_fixups: struct { permit_fixups: bool }, data: instruction_types.Instruction, index_ptr: *usize) !usize {
     try instructions.append(allocator, data);
     index_ptr.* += 1;
@@ -145,7 +145,7 @@ fn atomToInstruction(leaf: ast_types.AtomNode) !instruction_types.Instruction {
 }
 
 /// Traverses the AST in pre-order and emits corresponding instructions.
-fn emitRecursive(allocator: anytype, labels: *std.ArrayList(Label), instructions: *std.ArrayList(instruction_types.Instruction), 
+fn emitRecursive(allocator: std.mem.Allocator, labels: *std.ArrayList(Label), instructions: *std.ArrayList(instruction_types.Instruction), 
     fixups: *std.ArrayList(usize), ast: *ast_types.ASTNode, head_ptr: *const ast_types.AnalyzedAST, instruction_ptr: *usize, recursion_level: usize) !void {
     switch (ast.*) {
         .subroutine => |subrout| {

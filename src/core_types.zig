@@ -37,22 +37,22 @@ pub const Pattern = struct {
     /// The allocator used for parsing, analysis, and code generation.
     allocator: std.mem.Allocator,
     /// Grabs the first unanchored match in a file.
-    pub fn matchFile(self: *const Pattern, allocator: anytype, file_reader: *std.Io.File.Reader) !?Match {
+    pub fn matchFile(self: *const Pattern, allocator: std.mem.Allocator, file_reader: *std.Io.File.Reader) !?Match {
         const file_size = try file_reader.getSize();
         const file_buf = try file_reader.interface.readAllocAll(allocator, file_size);
         defer allocator.free(file_buf);
         return try vm.match(allocator, self, file_buf);
     }
     /// Grabs the first unanchored match in a string.
-    pub fn match(self: *const Pattern, allocator: anytype, string: []const u8) !?Match {
+    pub fn match(self: *const Pattern, allocator: std.mem.Allocator, string: []const u8) !?Match {
         return try vm.match(allocator, self, string);
     }
     /// Returns every non-overlapping match in a string, matched from left to right.
-    pub fn matchAll(self: *const Pattern, allocator: anytype, string: []const u8) !?[]Match {
+    pub fn matchAll(self: *const Pattern, allocator: std.mem.Allocator, string: []const u8) !?[]Match {
         return try vm.matchAll(allocator, self, string);
     }
     /// Returns every non-overlapping match in a file, matched from left to right.
-    pub fn matchAllFile(self: *const Pattern, allocator: anytype, file_reader: *std.Io.File.Reader) !?[]Match {
+    pub fn matchAllFile(self: *const Pattern, allocator: std.mem.Allocator, file_reader: *std.Io.File.Reader) !?[]Match {
         const file_size = try file_reader.getSize();
         const file_buf = try file_reader.interface.readAllocAll(allocator, file_size);
         defer allocator.free(file_buf);
@@ -210,7 +210,7 @@ pub const DebugError = error {
 /// Destroys a StringHashMap and assumes it owns the items it contains.
 /// Therefore, it frees the string keys contained in the map as well as
 /// the map itself.
-pub fn destroyNameMap(allocator: anytype, map: *std.StringHashMap(usize)) void {
+pub fn destroyNameMap(allocator: std.mem.Allocator, map: *std.StringHashMap(usize)) void {
     var iter = map.iterator();
     while (true) {
         const item = iter.next();

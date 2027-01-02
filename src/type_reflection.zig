@@ -229,10 +229,10 @@ pub fn BogusFunction(comptime Signature: type) Signature {
 } 
 
 // -------------------- Type Printing Functions --------------------
-pub fn printType(out_interface: anytype, comptime T: type) !void {
+pub fn printType(writer: anytype, comptime T: type) !void {
     const start_stack: [0]type = comptime undefined;
-    try printTypeRecursive(out_interface, T, &start_stack, 0);
-    try out_interface.print("\n", .{});
+    try printTypeRecursive(writer, T, &start_stack, 0);
+    try writer.print("\n", .{});
 }
 
 pub fn containsType(comptime arr: []const type, comptime T: type) bool {
@@ -242,68 +242,68 @@ pub fn containsType(comptime arr: []const type, comptime T: type) bool {
     return false;
 }
 
-pub fn printTypeRecursive(out_interface: anytype, comptime T: type, comptime recursion_stack: []const type, comptime recursion_level: usize) !void {
+pub fn printTypeRecursive(writer: anytype, comptime T: type, comptime recursion_stack: []const type, comptime recursion_level: usize) !void {
     if (containsType(recursion_stack, T)) {
-        try out_interface.print("{s} <recursive>", .{@typeName(T)});
+        try writer.print("{s} <recursive>", .{@typeName(T)});
         return;
     } 
     switch (@typeInfo(T)) {
         .type => {
-            try out_interface.print("type", .{});
+            try writer.print("type", .{});
         }, 
         .bool => {
-            try out_interface.print("bool", .{});
+            try writer.print("bool", .{});
         },
         .void => {
-            try out_interface.print("void", .{});
+            try writer.print("void", .{});
         },
         .noreturn => {
-            try out_interface.print("noreturn", .{});
+            try writer.print("noreturn", .{});
 	},
         .int => {
-            try out_interface.print("{s}", .{@typeName(T)});
+            try writer.print("{s}", .{@typeName(T)});
         },
         .float => {
-            try out_interface.print("{s}", .{@typeName(T)});
+            try writer.print("{s}", .{@typeName(T)});
         },
         .pointer => |ptr| {
             switch (ptr.size) {
                 .slice => {
-                    try out_interface.print("[", .{});
+                    try writer.print("[", .{});
                     if (ptr.sentinel_ptr) |_| {
-                        try out_interface.print(":{any}", .{ptr.sentinel().?});
+                        try writer.print(":{any}", .{ptr.sentinel().?});
                     }
-                    try out_interface.print("]", .{});
+                    try writer.print("]", .{});
                 },
                 .many => {
-                    try out_interface.print("[*", .{});
+                    try writer.print("[*", .{});
                     if (ptr.sentinel_ptr) |_| {
-                        try out_interface.print(":{any}", .{ptr.sentinel().?});
+                        try writer.print(":{any}", .{ptr.sentinel().?});
                     }
-                    try out_interface.print("]", .{});
+                    try writer.print("]", .{});
                 },
                 .one => {
-                    try out_interface.print("*", .{});
+                    try writer.print("*", .{});
                 },
                 .c => {
-                    try out_interface.print("*c ", .{});
+                    try writer.print("*c ", .{});
                 },
             }
             if (ptr.attrs.@"align") |alignment| {
-                try out_interface.print("align({d}) ", .{alignment});
+                try writer.print("align({d}) ", .{alignment});
             }
             if (ptr.attrs.@"const") {
-                try out_interface.print("const ", .{});
+                try writer.print("const ", .{});
             }
-            try printTypeRecursive(out_interface, ptr.child, recursion_stack, recursion_level);
+            try printTypeRecursive(writer, ptr.child, recursion_stack, recursion_level);
         },
         .array => |arr| {
-            try out_interface.print("[{d}", .{arr.len});
+            try writer.print("[{d}", .{arr.len});
             if (arr.sentinel_ptr) |_| {
-                try out_interface.print(":{any}", .{arr.sentinel().?});
+                try writer.print(":{any}", .{arr.sentinel().?});
             }
-            try out_interface.print("]", .{});
-            try printTypeRecursive(out_interface, arr.child, recursion_stack, recursion_level);
+            try writer.print("]", .{});
+            try printTypeRecursive(writer, arr.child, recursion_stack, recursion_level);
 	},
         .@"struct" => |str| {
             if (comptime containsType(recursion_stack, T)) {
@@ -312,121 +312,121 @@ pub fn printTypeRecursive(out_interface: anytype, comptime T: type, comptime rec
             const new_recursion_stack: []const type = recursion_stack ++ [1]type{T};
             switch (str.layout) {
                 .@"extern" => {
-                    try out_interface.print("extern ", .{});
+                    try writer.print("extern ", .{});
                 }, 
                 .@"auto" => {
                 }, 
                 .@"packed" => {
-                    try out_interface.print("packed ", .{});
+                    try writer.print("packed ", .{});
                 }, 
             }
-            try out_interface.print("struct {{\n", .{});
+            try writer.print("struct {{\n", .{});
             inline for (str.field_names, str.field_types) |name, field_type| {
                 for (0..recursion_level+1) |_| {
-                    try out_interface.print("    ", .{});
+                    try writer.print("    ", .{});
                 }
                 if (comptime containsType(new_recursion_stack, field_type)) {
                     break;
                 }
-                try out_interface.print("{s}: ", .{name});
-                try printTypeRecursive(out_interface, field_type, new_recursion_stack[0..new_recursion_stack.len], recursion_level + 1);
-                try out_interface.print(",\n" ,.{});
+                try writer.print("{s}: ", .{name});
+                try printTypeRecursive(writer, field_type, new_recursion_stack[0..new_recursion_stack.len], recursion_level + 1);
+                try writer.print(",\n" ,.{});
             }
             for (0..recursion_level) |_| {
-                try out_interface.print("    ", .{});
+                try writer.print("    ", .{});
             }
-            try out_interface.print("}}", .{});
+            try writer.print("}}", .{});
 	},
         .comptime_float => {
-            try out_interface.print("{s}", .{@typeName(T)});
+            try writer.print("{s}", .{@typeName(T)});
         },
         .comptime_int => {
-            try out_interface.print("{s}", .{@typeName(T)});
+            try writer.print("{s}", .{@typeName(T)});
         },
         .undefined => {
-            try out_interface.print("undefined", .{});
+            try writer.print("undefined", .{});
 	},
         .null => {
-            try out_interface.print("null", .{});
+            try writer.print("null", .{});
 	},
         .optional => |opt| {
-            try out_interface.print("?", .{});
-            try printTypeRecursive(out_interface, opt.child, recursion_stack, recursion_level);
+            try writer.print("?", .{});
+            try printTypeRecursive(writer, opt.child, recursion_stack, recursion_level);
 	},
         .error_union => |errun| {
-            try printTypeRecursive(out_interface, errun.error_set, recursion_stack, recursion_level);
-            try out_interface.print("!", .{});
-            try printTypeRecursive(out_interface, errun.payload, recursion_stack, recursion_level);
+            try printTypeRecursive(writer, errun.error_set, recursion_stack, recursion_level);
+            try writer.print("!", .{});
+            try printTypeRecursive(writer, errun.payload, recursion_stack, recursion_level);
 	},
         .error_set => |errset| {
-            try out_interface.print("{any}", .{errset});
+            try writer.print("{any}", .{errset});
 	},
         .@"enum" => |enu| {
-            try out_interface.print("enum({s}) {{\n", .{@typeName(enu.tag_type)});
+            try writer.print("enum({s}) {{\n", .{@typeName(enu.tag_type)});
             inline for (enu.field_names) |name| {
                 for (0..recursion_level + 1) |_| {
-                    try out_interface.print("    ", .{});
+                    try writer.print("    ", .{});
                 }
-                try out_interface.print("{s},\n", .{name});
+                try writer.print("{s},\n", .{name});
             }
             for (0..recursion_level) |_| {
-                try out_interface.print("    ", .{});
+                try writer.print("    ", .{});
             }
-            try out_interface.print("}}", .{});
+            try writer.print("}}", .{});
 	},
         .@"union" => |uni| {
             const new_recursion_stack: []const type = recursion_stack ++ [1]type{T};
             switch (uni.layout) {
                 .@"extern" => {
-                    try out_interface.print("extern ", .{});
+                    try writer.print("extern ", .{});
                 }, 
                 .@"auto" => {
                 }, 
                 .@"packed" => {
-                    try out_interface.print("packed ", .{});
+                    try writer.print("packed ", .{});
                 }, 
             }
-            try out_interface.print("union", .{});
+            try writer.print("union", .{});
             if (uni.tag_type) |_| {
-                try out_interface.print("(enum)", .{});
+                try writer.print("(enum)", .{});
             }
-            try out_interface.print(" {{\n", .{});
+            try writer.print(" {{\n", .{});
             inline for (uni.field_names, uni.field_types) |name, field_type| {
                 for (0..recursion_level+1) |_| {
-                    try out_interface.print("    ", .{});
+                    try writer.print("    ", .{});
                 }
                 if (comptime containsType(new_recursion_stack, field_type)) {
                     break;
                 }
-                try out_interface.print("{s}: ", .{name});
-                try printTypeRecursive(out_interface, field_type, new_recursion_stack[0..new_recursion_stack.len], recursion_level + 1);
-                try out_interface.print(",\n" ,.{});
+                try writer.print("{s}: ", .{name});
+                try printTypeRecursive(writer, field_type, new_recursion_stack[0..new_recursion_stack.len], recursion_level + 1);
+                try writer.print(",\n" ,.{});
             }
             for (0..recursion_level) |_| {
-                try out_interface.print("    ", .{});
+                try writer.print("    ", .{});
             }
-            try out_interface.print("}}", .{});
+            try writer.print("}}", .{});
 	},
         .@"fn" => |func| {
-            try out_interface.print("{any}", .{func});
+            try writer.print("{any}", .{func});
 	},
         .@"opaque" => {
-            try out_interface.print("opaque", .{});
+            try writer.print("opaque", .{});
 	},
         .frame => {
-            try out_interface.print("frame", .{});
+            try writer.print("frame", .{});
 	},
         .@"anyframe" => {
-            try out_interface.print("anyframe", .{});
+            try writer.print("anyframe", .{});
 	},
         .vector => {
-            try out_interface.print("vector", .{});
+            try writer.print("vector", .{});
 	},
         .enum_literal => {
-            try out_interface.print("enum_literal", .{});
+            try writer.print("enum_literal", .{});
 	},
         .spirv => {
-            try out_interface.print("spriv", .{});
+            try writer.print("spriv", .{});
 	},
     } 
 }

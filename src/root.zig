@@ -28,33 +28,33 @@ pub const ASTPrintOptions = core_types.ASTPrintOptions;
 // -------------------- Public Functions --------------------
 
 /// Prints the contents of a compiled pattern's AST to the given output interface.
-pub fn printAST(out_interface: anytype, pattern: Pattern, options: ASTPrintOptions) void {
-    printing.printAST(out_interface, pattern, options);
+pub fn printAST(writer: anytype, pattern: Pattern, options: ASTPrintOptions) void {
+    printing.printAST(writer, pattern, options);
 }
 
 /// Prints the contents of a compiled pattern's name mappings to the given output interface.
-pub fn printNameMap(out_interface: anytype, pattern: Pattern) void {
-    printing.printNameMap(out_interface, pattern);
+pub fn printNameMap(writer: anytype, pattern: Pattern) void {
+    printing.printNameMap(writer, pattern);
 }
 
 /// Prints the contents of a compiled pattern's bytecode to the given output interface.
-pub fn printBytecode(out_interface: anytype, pattern: Pattern) void {
-    printing.printBytecode(out_interface, pattern);
+pub fn printBytecode(writer: anytype, pattern: Pattern) void {
+    printing.printBytecode(writer, pattern);
 }
 
 /// Prints the entire contents of a match container.
-pub fn printMatch(out_interface: anytype, match: ?Match) void {
-    printing.printMatch(out_interface, match);
+pub fn printMatch(writer: anytype, match: ?Match) void {
+    printing.printMatch(writer, match);
 }
 
 /// Prints out a basic name map test for a match object. 
-pub fn printTestMatch(out_interface: anytype, match: ?Match) void {
-    printing.printTestMatch(out_interface, match);
+pub fn printTestMatch(writer: anytype, match: ?Match) void {
+    printing.printTestMatch(writer, match);
 }
 
 /// Shorthand function for deinitializing a set of matches in a slice 
 /// as well as the slice's own memory.
-pub fn deinitMatches(allocator: anytype, matches: []Match) void {
+pub fn deinitMatches(allocator: std.mem.Allocator, matches: []Match) void {
     for (matches) |*match| {
         match.deinit();
     }
@@ -64,7 +64,7 @@ pub fn deinitMatches(allocator: anytype, matches: []Match) void {
 /// Compiles a regular expression pattern string into a pattern container,
 /// which has information about the resulting AST, name map, 
 /// and the bytecode for doing matching.
-pub fn compile(allocator: anytype, str_to_parse: []const u8) !Pattern {
+pub fn compile(allocator: std.mem.Allocator, str_to_parse: []const u8) !Pattern {
     var ast = try parser.parse(allocator, str_to_parse);
     var analyzed_ast = analyzer.analyze(allocator, ast) catch |err| { // Only deinit the ast directly if analysis fails.
         ast.deinit(allocator);

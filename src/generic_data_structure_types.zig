@@ -10,7 +10,7 @@ pub fn Stack(T: type) type {
         size: usize,
         allocator: std.mem.Allocator,
         /// Initializes the stack with a starting capacity of 4 elements.
-        pub fn init(allocator: anytype) !Stack(T) {
+        pub fn init(allocator: std.mem.Allocator) !Stack(T) {
             return .{
                 .data = try allocator.alloc(T, 4),
                 .size = 0,

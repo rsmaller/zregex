@@ -13,7 +13,7 @@ const Stack = generic_data_structure_types.Stack;
 // -------------------- Public Functions --------------------
 
 /// Returns a single match item from the VM.
-pub fn match(allocator: anytype, pattern: *const core_types.Pattern, string: []const u8) !?core_types.Match {
+pub fn match(allocator: std.mem.Allocator, pattern: *const core_types.Pattern, string: []const u8) !?core_types.Match {
     try ascii_assertion.assert_ascii_string(string);
     var i: usize = 0;
     const bytecode = pattern.bytecode;
@@ -51,7 +51,7 @@ pub fn match(allocator: anytype, pattern: *const core_types.Pattern, string: []c
 }
 
 /// Returns every non-overlapping match item from the VM.
-pub fn matchAll(allocator: anytype, pattern: *const core_types.Pattern, string: []const u8) !?[]core_types.Match {
+pub fn matchAll(allocator: std.mem.Allocator, pattern: *const core_types.Pattern, string: []const u8) !?[]core_types.Match {
     var result = try std.ArrayList(core_types.Match).initCapacity(allocator, 1);
     defer result.deinit(allocator);
     try ascii_assertion.assert_ascii_string(string);
@@ -96,7 +96,7 @@ pub fn matchAll(allocator: anytype, pattern: *const core_types.Pattern, string: 
 // -------------------- Internal Functions --------------------
 
 /// Assign groups as part of intermediate matches to a polished match object for the VM to return on a successful match.
-fn matchIndexCorrelate(allocator: anytype, pattern: *const core_types.Pattern, string: []const u8, match_item: vm_execution_types.IntermediateMatch) !core_types.Match {
+fn matchIndexCorrelate(allocator: std.mem.Allocator, pattern: *const core_types.Pattern, string: []const u8, match_item: vm_execution_types.IntermediateMatch) !core_types.Match {
     var group_arr = try allocator.alloc(?[:0]const u8, match_item.groups.len);
     @memset(group_arr[0..group_arr.len], null);
     errdefer {
@@ -130,7 +130,7 @@ fn matchIndexCorrelate(allocator: anytype, pattern: *const core_types.Pattern, s
 }
 
 /// Read the header of bytecode and do initial setup for the VM context.
-fn matchContextStart(allocator: anytype, string: []const u8, bytecode: []instruction_types.Instruction, i: *usize) !VMExecutionContext {
+fn matchContextStart(allocator: std.mem.Allocator, string: []const u8, bytecode: []instruction_types.Instruction, i: *usize) !VMExecutionContext {
     i.* = 0;
     var group_alloc: ?[]Stack(vm_execution_types.IntermediateMatchGroup) = null;
     var auto_skip_char: ?u8 = null;

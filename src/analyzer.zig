@@ -15,7 +15,7 @@ const ast_optimization_unroll: usize = if (zregex_build_options.repunroll) |rep|
 // -------------------- Public Functions --------------------
 
 /// Generic lib-facing function that analyzes an AST and returns a decorated version of that AST.
-pub fn analyze(allocator: anytype, ast: *ast_types.ASTNode) !ast_types.AnalyzedAST {
+pub fn analyze(allocator: std.mem.Allocator, ast: *ast_types.ASTNode) !ast_types.AnalyzedAST {
     var current_grp_id: usize = 1;
     var group_ast_stack = try Stack(*ast_types.ASTNode).init(allocator); // Stack of group AST nodes with IDs; allows subroutines to determine if they are recursive and so on.
     try group_ast_stack.push(ast); // Index 0 must be the main match.
@@ -100,7 +100,7 @@ pub fn matchRequirementRange(ast: *const ast_types.ASTNode, mapping: core_types.
 
 // -------------------- Internal Generic Analysis Functions --------------------
 
-fn mapNames(allocator: anytype, ast: *ast_types.ASTNode) !core_types.NameIDMap {
+fn mapNames(allocator: std.mem.Allocator, ast: *ast_types.ASTNode) !core_types.NameIDMap {
     var name_to_id_map = std.StringHashMap(usize).init(allocator);
     errdefer core_types.destroyNameMap(allocator, &name_to_id_map);
     var id_to_name_map = std.AutoHashMap(usize, []const u8).init(allocator);
@@ -109,7 +109,7 @@ fn mapNames(allocator: anytype, ast: *ast_types.ASTNode) !core_types.NameIDMap {
     return .{ .name_to_id_map = name_to_id_map, .id_to_name_map = id_to_name_map, .allocator = allocator, };
 }
 
-fn mapNamesRecursive(allocator: anytype, name_to_id_map: *std.StringHashMap(usize), id_to_name_map: *std.AutoHashMap(usize, []const u8), ast: *ast_types.ASTNode) !void {
+fn mapNamesRecursive(allocator: std.mem.Allocator, name_to_id_map: *std.StringHashMap(usize), id_to_name_map: *std.AutoHashMap(usize, []const u8), ast: *ast_types.ASTNode) !void {
     switch (ast.*) {
         .concatenation => |concat| {
             for (concat.parts) |part| {
@@ -474,7 +474,7 @@ fn alternationBound(a: repetition_types.RepetitionRangeType, b: repetition_types
 // -------------------- Internal AST Simplification Functions --------------------
 
 /// Makes a copy of an array of AST nodes without duplicates, in-order. Assumes that pointer elements are heap-allocated and single-pointers.
-fn trimASTDuplicates(allocator: anytype, arr: []*ast_types.ASTNode) !@TypeOf(arr) {
+fn trimASTDuplicates(allocator: std.mem.Allocator, arr: []*ast_types.ASTNode) !@TypeOf(arr) {
     const T = @TypeOf(arr[0]);
     var list = try std.ArrayList(T).initCapacity(allocator, 1);
     errdefer list.deinit(allocator);
@@ -498,7 +498,7 @@ fn trimASTDuplicates(allocator: anytype, arr: []*ast_types.ASTNode) !@TypeOf(arr
 /// Type-generic duplicate removal function. Makes a copy of an array without duplicates, in-order. Assumes that pointer 
 /// elements are heap-allocated and single-pointers. Types must be trivially comparable or structs/unions that implement 
 /// an equals() method for duplicate checking.
-fn trimClassDuplicates(allocator: anytype, arr: []ast_types.AtomNode) !@TypeOf(arr) {
+fn trimClassDuplicates(allocator: std.mem.Allocator, arr: []ast_types.AtomNode) !@TypeOf(arr) {
     const T = @TypeOf(arr[0]);
     var list = try std.ArrayList(T).initCapacity(allocator, 1);
     errdefer list.deinit(allocator);
@@ -519,7 +519,7 @@ fn trimClassDuplicates(allocator: anytype, arr: []ast_types.AtomNode) !@TypeOf(a
 }
         
 /// Trims repetition nodes when they do not express anything meaningful.
-fn trimRedundantRepetition(allocator: anytype, ast: *ast_types.ASTNode) !bool {
+fn trimRedundantRepetition(allocator: std.mem.Allocator, ast: *ast_types.ASTNode) !bool {
     if (ast.repetition.reps.equals(.{.min = 0, .max = .{.bounded = 0}})) { // Replace 0 length repetitions with epsilon; they will never run anyway.
         const destroy = ast.repetition.child;
         ast.* = .epsilon;
@@ -535,7 +535,7 @@ fn trimRedundantRepetition(allocator: anytype, ast: *ast_types.ASTNode) !bool {
 }
 
 /// Unrolls repetitions based on the configured build options.
-fn unrollRepetitions(allocator: anytype, ast: *ast_types.ASTNode) !void {
+fn unrollRepetitions(allocator: std.mem.Allocator, ast: *ast_types.ASTNode) !void {
     const unroll_amount: usize = if (ast.repetition.reps.min >= ast_optimization_unroll) ast_optimization_unroll else ast.repetition.reps.min;
     var concat_alloc: []*ast_types.ASTNode = undefined;
     const repetition_at_end: bool = !repetition_types.repetitionCountCmp(unroll_amount, ast.repetition.reps.max, .EQ);
@@ -573,7 +573,7 @@ fn unrollRepetitions(allocator: anytype, ast: *ast_types.ASTNode) !void {
 }
 
 /// Trims unecessary nesting of concatenations that the previous trimming steps can sometimes generate.
-fn trimASTConcatenations(allocator: anytype, ast: *ast_types.ASTNode) !void {
+fn trimASTConcatenations(allocator: std.mem.Allocator, ast: *ast_types.ASTNode) !void {
     switch (ast.*) {
         .group => |grp| {
             try trimASTConcatenations(allocator, grp.expr);
@@ -629,7 +629,7 @@ fn trimASTConcatenations(allocator: anytype, ast: *ast_types.ASTNode) !void {
 /// Parent function that trims redundant alternation, class, and repetition nodes. Note that concatenations
 /// are to be trimmed after this step because trimming repetitions can introduce new 
 /// concatenation nodes to be trimd.
-fn trimASTGeneric(allocator: anytype, ast: *ast_types.ASTNode) !void {
+fn trimASTGeneric(allocator: std.mem.Allocator, ast: *ast_types.ASTNode) !void {
     switch (ast.*) {
         .group => |grp| {
             try trimASTGeneric(allocator, grp.expr);
@@ -742,7 +742,7 @@ fn canContainTrueLiteralStart(ast: *const ast_types.ASTNode) bool {
 /// Traverses the AST post-order, appending to an ArrayList of characters to create a prefix.
 /// This function only checks if the relevant node is prefixable when necessary; the structure of 
 /// traversal can often make this clear on its own.
-fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), ast: *const ast_types.ASTNode, mapping: core_types.NameIDMap, 
+fn traverseASTForPrefix(allocator: std.mem.Allocator, string_builder: *std.ArrayList(u8), ast: *const ast_types.ASTNode, mapping: core_types.NameIDMap, 
     group_ast_stack: Stack(*ast_types.ASTNode),
     concat_broken: *bool) !void {
     if (concat_broken.* or !canContainTrueLiteralStart(ast)) {
@@ -851,7 +851,7 @@ fn traverseASTForPrefix(allocator: anytype, string_builder: *std.ArrayList(u8), 
 }
 
 /// Create a prefix that the matching engine can skip through, if possible.
-fn fetchPrefix(allocator: anytype, ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, group_ast_stack: Stack(*ast_types.ASTNode)) !?[]const u8 {
+fn fetchPrefix(allocator: std.mem.Allocator, ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, group_ast_stack: Stack(*ast_types.ASTNode)) !?[]const u8 {
     var string_builder = try std.ArrayList(u8).initCapacity(allocator, 1);
     defer string_builder.deinit(allocator);
     var concat_broken: bool = false;

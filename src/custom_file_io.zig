@@ -14,7 +14,7 @@ pub fn genericFileOpen(io: std.Io, filename: []const u8) !std.Io.File {
 }
 
 /// Reads an entire file into a heap buffer. Warning: this is not designed for huge files!
-pub fn readFileBuf(allocator: anytype, io: std.Io, filename: []const u8) ![]const u8 {
+pub fn readFileBuf(allocator: std.mem.Allocator, io: std.Io, filename: []const u8) ![]const u8 {
     var file = genericFileOpen(io, filename);
     const file_len = try file.length(io);
     var reader_buf = try allocator.alloc(u8, file_len);

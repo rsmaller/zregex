@@ -242,7 +242,7 @@ pub const ASTNode = union(enum) {
     epsilon: void, // Generic empty node.
     failed_parse: void,
     /// Creates simple void-valued tag nodes in-place.
-    pub fn create(allocator: std.mem.Allocator, comptime tag: anytype) !*@This() {
+    pub fn create(allocator: std.mem.Allocator, comptime tag: std.meta.Tag(@This())) !*@This() {
         const ret = try allocator.create(@This());
         if (comptime @FieldType(@This(), @tagName(tag)) == void) { 
             ret.* = tag;

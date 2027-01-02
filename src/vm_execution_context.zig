@@ -43,7 +43,7 @@ auto_skip_str: ?[]const u8,
 
 // -------------------- Public Functions --------------------
 
-pub fn init(allocator: anytype, string: []const u8, groups: []Stack(IntermediateMatchGroup), start_ptr: usize, auto_skip_char: ?u8,
+pub fn init(allocator: std.mem.Allocator, string: []const u8, groups: []Stack(IntermediateMatchGroup), start_ptr: usize, auto_skip_char: ?u8,
     auto_skip_str: ?[]const u8,) !@This() {
     return .{
         .stack = try MainStack.init(allocator),
@@ -63,7 +63,7 @@ pub fn init(allocator: anytype, string: []const u8, groups: []Stack(Intermediate
     };
 }
 
-pub fn deinit(self: *@This(), allocator: anytype) void {
+pub fn deinit(self: *@This(), allocator: std.mem.Allocator) void {
     self.stack.deinit();
     for (self.groups) |*stack| {
         stack.deinit();
@@ -87,7 +87,7 @@ pub fn setStrPtr(self: *@This(), ptr: usize) !void {
     }
 }
 
-pub fn internalMatch(self: *@This(), allocator: anytype, bytecode: []instruction_types.Instruction, string: []const u8) anyerror!?IntermediateMatch {
+pub fn internalMatch(self: *@This(), allocator: std.mem.Allocator, bytecode: []instruction_types.Instruction, string: []const u8) anyerror!?IntermediateMatch {
     var instruction_iterations: usize = 0;
     while (self.ip < bytecode.len) {
         if (comptime zregex_build_options.codelim) |codelim| {
