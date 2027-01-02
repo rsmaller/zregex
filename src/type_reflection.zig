@@ -229,7 +229,7 @@ pub fn BogusFunction(comptime Signature: type) Signature {
 } 
 
 // -------------------- Type Printing Functions --------------------
-pub fn printType(writer: anytype, comptime T: type) !void {
+pub fn printType(writer: *std.Io.Writer, comptime T: type) !void {
     const start_stack: [0]type = comptime undefined;
     try printTypeRecursive(writer, T, &start_stack, 0);
     try writer.print("\n", .{});
@@ -242,7 +242,7 @@ pub fn containsType(comptime arr: []const type, comptime T: type) bool {
     return false;
 }
 
-pub fn printTypeRecursive(writer: anytype, comptime T: type, comptime recursion_stack: []const type, comptime recursion_level: usize) !void {
+pub fn printTypeRecursive(writer: *std.Io.Writer, comptime T: type, comptime recursion_stack: []const type, comptime recursion_level: usize) !void {
     if (containsType(recursion_stack, T)) {
         try writer.print("{s} <recursive>", .{@typeName(T)});
         return;

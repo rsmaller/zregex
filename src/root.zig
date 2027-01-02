@@ -28,27 +28,27 @@ pub const ASTPrintOptions = core_types.ASTPrintOptions;
 // -------------------- Public Functions --------------------
 
 /// Prints the contents of a compiled pattern's AST to the given output interface.
-pub fn printAST(writer: anytype, pattern: Pattern, options: ASTPrintOptions) void {
+pub fn printAST(writer: *std.Io.Writer, pattern: Pattern, options: ASTPrintOptions) void {
     printing.printAST(writer, pattern, options);
 }
 
 /// Prints the contents of a compiled pattern's name mappings to the given output interface.
-pub fn printNameMap(writer: anytype, pattern: Pattern) void {
+pub fn printNameMap(writer: *std.Io.Writer, pattern: Pattern) void {
     printing.printNameMap(writer, pattern);
 }
 
 /// Prints the contents of a compiled pattern's bytecode to the given output interface.
-pub fn printBytecode(writer: anytype, pattern: Pattern) void {
+pub fn printBytecode(writer: *std.Io.Writer, pattern: Pattern) void {
     printing.printBytecode(writer, pattern);
 }
 
 /// Prints the entire contents of a match container.
-pub fn printMatch(writer: anytype, match: ?Match) void {
+pub fn printMatch(writer: *std.Io.Writer, match: ?Match) void {
     printing.printMatch(writer, match);
 }
 
 /// Prints out a basic name map test for a match object. 
-pub fn printTestMatch(writer: anytype, match: ?Match) void {
+pub fn printTestMatch(writer: *std.Io.Writer, match: ?Match) void {
     printing.printTestMatch(writer, match);
 }
 

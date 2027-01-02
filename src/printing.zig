@@ -31,7 +31,7 @@ pub const ASTPrintOptions = extern struct {
 // -------------------- Public Functions --------------------
 
 /// Prints a name map testing of a match object.
-pub fn printTestMatch(writer: anytype, match: ?core_types.Match) void {
+pub fn printTestMatch(writer: *std.Io.Writer, match: ?core_types.Match) void {
     if (match) |_| {} else {
         absorbError(writer.print("<NULL>\n", .{}) );
         return;
@@ -51,7 +51,7 @@ pub fn printTestMatch(writer: anytype, match: ?core_types.Match) void {
 }
 
 /// Prints the entire contents of a match returned by the VM.
-pub fn printMatch(writer: anytype, match: ?core_types.Match) void {
+pub fn printMatch(writer: *std.Io.Writer, match: ?core_types.Match) void {
     if (match) |_| {} else {
         absorbError(writer.print("<NULL>\n", .{}) );
         return;
@@ -71,7 +71,7 @@ pub fn printMatch(writer: anytype, match: ?core_types.Match) void {
 }
 
 /// Prints out a pattern's bytecode using Zig's formatting interface.
-pub fn printBytecode(writer: anytype, pattern: core_types.Pattern) void {
+pub fn printBytecode(writer: *std.Io.Writer, pattern: core_types.Pattern) void {
     const bytecode: []instruction_types.Instruction = pattern.bytecode;
     for (0..bytecode.len) |i| {
         absorbError(writer.print("{d}:\t", .{i}));
@@ -206,7 +206,7 @@ pub fn printBytecode(writer: anytype, pattern: core_types.Pattern) void {
 }
 
 /// Prints the characters a class will match against in set notation.
-pub fn printClassSet(writer: anytype, class: u256) void {
+pub fn printClassSet(writer: *std.Io.Writer, class: u256) void {
     var i: u9 = 0; // When largest order bit in class is set, a u8 would overflow
                    // after the last iteration, which means the overflowed value is never 
                    // printed anyway; this prevents that without bounds checking.
@@ -244,7 +244,7 @@ pub fn printClassSet(writer: anytype, class: u256) void {
 }
 
 /// Prints a pattern's AST using Zig formatters and printing options exposed through the core_types module.
-pub fn printAST(writer: anytype, pattern: core_types.Pattern, options: ASTPrintOptions) void {
+pub fn printAST(writer: *std.Io.Writer, pattern: core_types.Pattern, options: ASTPrintOptions) void {
     if (pattern.ast) |ast| {
         absorbError(printASTRecursive(writer, ast.ast, ast.map, ast.group_ast_stack, options, 0)); 
     } else {
@@ -253,7 +253,7 @@ pub fn printAST(writer: anytype, pattern: core_types.Pattern, options: ASTPrintO
 }
 
 /// Prints the entire contents of a name <-> ID map.
-pub fn printNameMap(writer: anytype, pattern: core_types.Pattern) void {
+pub fn printNameMap(writer: *std.Io.Writer, pattern: core_types.Pattern) void {
     const map = pattern.map;
     var iter = map.name_to_id_map.keyIterator();
     while (true) {
@@ -268,7 +268,7 @@ pub fn printNameMap(writer: anytype, pattern: core_types.Pattern) void {
 // -------------------- Internal Functions --------------------
 
 /// Prints out any integer type's binary value using Zig's formatters.
-fn printBinary(writer: anytype, binval: anytype, options: struct { show_leading_zeroes: bool = false }) void { // Accepts an integer and prints out its binary with the respective width.
+fn printBinary(writer: *std.Io.Writer, binval: anytype, options: struct { show_leading_zeroes: bool = false }) void { // Accepts an integer and prints out its binary with the respective width.
     const T = @TypeOf(binval);
     const info = @typeInfo(T);
     const bitlength = @sizeOf(T) * 8;
@@ -301,7 +301,7 @@ fn printBinary(writer: anytype, binval: anytype, options: struct { show_leading_
 }
 
 /// Prints an AST using pre-order traversal.
-fn printASTRecursive(writer: anytype, ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, 
+fn printASTRecursive(writer: *std.Io.Writer, ast: *ast_types.ASTNode, mapping: core_types.NameIDMap, 
     group_id_stack: Stack(*ast_types.ASTNode), options: ASTPrintOptions, recursion_level: usize) !void {
     for (0..recursion_level) |_| {
         try writer.print("\t", .{});
@@ -399,7 +399,7 @@ fn printASTRecursive(writer: anytype, ast: *ast_types.ASTNode, mapping: core_typ
 }
 
 /// Prints a character or its escape sequence.
-fn printLiteralInstruction(writer: anytype, instruction: u8) !void {
+fn printLiteralInstruction(writer: *std.Io.Writer, instruction: u8) !void {
         var buf: [2]u8 = undefined;
         var buf_len: usize = 2; // Only here to prevent writing of null character; this can cause weirdness in output redirection and across ABIs.
         if (instruction == '\n') {
@@ -420,7 +420,7 @@ fn printLiteralInstruction(writer: anytype, instruction: u8) !void {
 }
 
 /// Prints an atom AST node.
-fn printAtom(writer: anytype, leaf: ast_types.AtomNode) !void {
+fn printAtom(writer: *std.Io.Writer, leaf: ast_types.AtomNode) !void {
     switch (leaf.atom) {
         .true_literal => |gen_leaf| {
             var buf: [2]u8 = undefined;

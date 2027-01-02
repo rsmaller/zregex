@@ -17,11 +17,10 @@ pub const CIOWriterCallback = *const fn(*const anyopaque, usize, usize, *c_heade
 /// The Python-style callback function for writing to IO.
 pub const PythonIOWriterCallback = *const fn([*]const u8, usize) callconv(.c) usize;
 
-/// A union of various IO hooks for different platforms zregex supports.
+/// A union of various I/O callbacks for different platforms zregex supports.
 /// This type abstracts away printing and internally handles the cross-ABI
-/// printing dispatch, meaning this can be passed to any arbitrary zregex
-/// printing function in place of something like a *std.Io.Writer.
-const CrossPlatformIO = union(enum) {
+/// printing dispatch.
+const ABIAgnosticIO = union(enum) {
     /// Zig I/O structure.
     zig: struct { 
         /// Standard Zig writer interface.
@@ -39,31 +38,100 @@ const CrossPlatformIO = union(enum) {
         /// A custom python IO function which takes a string and string length to write to the IO.
         callbackFn: PythonIOWriterCallback, 
     },
-    /// The printer function which dispatches cross-ABI IO.
-    pub fn print(self: *const @This(), comptime fmt: []const u8, args: anytype) !void {
-        switch (self.*) {
-            .zig => |zig_io| {
-                try zig_io.io.print(fmt, args);
+    /// Conversion function to the ABIAgnosticIOWriter interface that allows this cross-ABI callback structure
+    /// to be used as a *std.Io.Writer. This function handles the dispatching of different drain() methods 
+    /// across ABI boundaries.
+    pub fn toWriter(self: *const @This()) ABIAgnosticIOWriter {
+        return ABIAgnosticIOWriter {
+            .cross_platform_io = self.*,
+            .writer = .{
+                .buffer = &.{},
+                .vtable = switch(self.*) {
+                    .zig => &zig_vtable,
+                    .c => &c_vtable,
+                    .python => &python_vtable,
+                },
             },
-            .c => |c_io| {
-                const buf = try std.fmt.allocPrint(allocator, fmt, args);
-                _ = c_io.callbackFn(@ptrCast(buf.ptr), @sizeOf(u8), buf.len, c_io.out_file);
-                allocator.free(buf);
-            },
-            .python => |py_io| {
-                const buf = try std.fmt.allocPrint(allocator, fmt, args);
-                _ = py_io.callbackFn(@ptrCast(buf.ptr), buf.len);
-                allocator.free(buf);
-            }
-        }
+        };
     }
 };
 
+/// The std.Io.Writer vtable for Zig I/O, stored statically.
+const zig_vtable = std.Io.Writer.VTable{ .drain = ABIAgnosticIOWriter.zigDrain };
+/// The std.Io.Writer vtable for C I/O, stored statically.
+const c_vtable = std.Io.Writer.VTable{ .drain = ABIAgnosticIOWriter.cDrain };
+/// The std.Io.Writer vtable for Python I/O, stored statically.
+const python_vtable = std.Io.Writer.VTable{ .drain = ABIAgnosticIOWriter.pythonDrain };
+
+/// The owner structure that allows std.Io.Writer to be used cross-ABI with supported languages.
+/// drain() methods can access the memory from this structure with @fieldParentPtr when the 
+/// address of the writer field is passed in, allowing direct access to the I/O callback 
+/// data.
+const ABIAgnosticIOWriter = struct {
+    /// An owned std.Io.Writer instance.
+    writer: std.Io.Writer,
+    /// Payload containing ABI callback data.
+    cross_platform_io: ABIAgnosticIO,
+    /// Zig-compatible implementation of draining I/O, without callbacks.
+    pub fn zigDrain(w: *std.Io.Writer, data: []const []const u8, splat: usize) std.Io.Writer.Error!usize {
+        if (data.len == 0) return 0;
+        const self: *@This() = @fieldParentPtr("writer", w);
+        return self.cross_platform_io.zig.io.writeSplat(data, splat);
+    }
+    /// C-compatible implementation of draining I/O, with callbacks.
+    pub fn cDrain(w: *std.Io.Writer, data: []const []const u8, splat: usize) std.Io.Writer.Error!usize {
+        if (data.len == 0) return 0;
+        const self: *@This() = @fieldParentPtr("writer", w);
+        const c_io = self.cross_platform_io.c;
+        var result: usize = 0;
+        for (data[0..data.len-1]) |item| {
+            const written = c_io.callbackFn(@ptrCast(item.ptr), @sizeOf(u8), item.len, c_io.out_file);
+            if (written != item.len) {
+                return std.Io.Writer.Error.WriteFailed;
+            }
+            result += written;
+        }
+        for (0..splat) |_| {
+            const item = data[data.len-1];
+            const written = c_io.callbackFn(@ptrCast(item.ptr), @sizeOf(u8), item.len, c_io.out_file);
+            if (written != item.len) {
+                return std.Io.Writer.Error.WriteFailed;
+            }
+            result += written;
+        }
+        return result;
+    }
+    /// Python-compatible implementation of draining I/O, with callbacks.
+    pub fn pythonDrain(w: *std.Io.Writer, data: []const []const u8, splat: usize) std.Io.Writer.Error!usize {
+        if (data.len == 0) return 0;
+        const self: *@This() = @fieldParentPtr("writer", w);
+        const py_io = self.cross_platform_io.python;
+        var result: usize = 0;
+        for (data[0..data.len-1]) |item| {
+            const written = py_io.callbackFn(@ptrCast(item.ptr), item.len);
+            if (written != item.len) {
+                return std.Io.Writer.Error.WriteFailed;
+            }
+            result += written;
+        }
+        for (0..splat) |_| {
+            const item = data[data.len-1];
+            const written = py_io.callbackFn(@ptrCast(item.ptr), item.len);
+            if (written != item.len) {
+                return std.Io.Writer.Error.WriteFailed;
+            }
+            result += written;
+        }
+        return result;
+    }
+};
 
 // -------------------- Per-Process Global State Values  --------------------
 
-/// Per-process I/O handle initialized by given init function.
-var io_ref: ?CrossPlatformIO = null;
+/// The Zig-exposed std.Io.Writer implementation.
+var io_backend: ?ABIAgnosticIOWriter = null;
+/// The std.Io.Writer implementation interface passed to I/O functions.
+var writer: ?*std.Io.Writer = null;
 /// Per-process allocator backend.
 var gpa = std.heap.DebugAllocator(.{}){};
 /// Per-process allocator.
@@ -190,22 +258,28 @@ fn c_file_to_str(file: *c_headers.FILE) ![]const u8 {
 
 /// Hook into Zig's std.Io.Writer interface.
 pub export fn zregex_init_zig(io_handle: *std.Io.Writer) callconv(.c) void { // Hooks into IO for zig files; C IO handle to be determined.
-    io_ref = .{.zig = .{ .io = io_handle } };
+    const tmp: ABIAgnosticIO = .{.zig = .{ .io = io_handle } };
+    io_backend = tmp.toWriter();
+    writer = &io_backend.?.writer;
 }
 
 /// Hook into C's IO with a file pointer and a file writer function.
 pub export fn zregex_init_c(io_handle: *c_headers.FILE, callbackFn: CIOWriterCallback) callconv(.c) void {
-    io_ref = .{.c = .{ .out_file = io_handle, .callbackFn = @alignCast(@ptrCast(callbackFn)) } };
+    const tmp: ABIAgnosticIO = .{.c = .{ .out_file = io_handle, .callbackFn = @alignCast(@ptrCast(callbackFn)) } };
+    io_backend = tmp.toWriter();
+    writer = &io_backend.?.writer;
 }
 
 /// Hook into python's IO with a custom callback that takes a string and a length.
 pub export fn zregex_init_python(callbackFn: PythonIOWriterCallback) callconv(.c) void {
-    io_ref = .{.python = .{.callbackFn = @alignCast(@ptrCast(callbackFn)) } };
+    const tmp: ABIAgnosticIO = .{.python = .{.callbackFn = @alignCast(@ptrCast(callbackFn)) } };
+    io_backend = tmp.toWriter();
+    writer = &io_backend.?.writer;
 }
 
 /// Basic test to ensure the library could properly hook into IO.
 pub export fn zregex_print_test() callconv(.c) void {
-    if (io_ref) |io| {
+    if (writer) |io| {
         absorbError(io.print("test\n", .{}));
     } else {
         @panic("Null I/O reference cannot be accessed for printing. Please ensure library has been properly initialized!");
@@ -215,7 +289,7 @@ pub export fn zregex_print_test() callconv(.c) void {
 /// Cross-ABI printing of bytecode.
 pub export fn zregex_print_bytecode(pattern_handle: PatternHandle) callconv(.c) void {
     const internal: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
-    if (io_ref) |io| {
+    if (writer) |io| {
         zregex.printBytecode(io, internal.*);
     } else {
         @panic("Null I/O reference cannot be accessed for printing. Please ensure library has been properly initialized!");
@@ -225,7 +299,7 @@ pub export fn zregex_print_bytecode(pattern_handle: PatternHandle) callconv(.c) 
 /// Cross-ABI printing of an AST.
 pub export fn zregex_print_ast(pattern_handle: PatternHandle, options: zregex.ASTPrintOptions) callconv(.c) void {
     const internal: *zregex.Pattern = @ptrCast(@alignCast(pattern_handle));
-    if (io_ref) |io| {
+    if (writer) |io| {
         zregex.printAST(io, internal.*, options);
     } else {
         @panic("Null I/O reference cannot be accessed for printing. Please ensure library has been properly initialized!");
@@ -234,8 +308,8 @@ pub export fn zregex_print_ast(pattern_handle: PatternHandle, options: zregex.AS
 
 /// Cross-ABI test printing of an entire match.
 pub export fn zregex_print_test_match(match: ?*Match) callconv(.c) void {
-    var io: CrossPlatformIO = undefined;
-    if (io_ref) |non_null_io| {
+    var io: *std.Io.Writer = undefined;
+    if (writer) |non_null_io| {
         io = non_null_io;
     } else {
         @panic("Null I/O reference cannot be accessed for printing. Please ensure library has been properly initialized!");
@@ -257,8 +331,8 @@ pub export fn zregex_print_test_match(match: ?*Match) callconv(.c) void {
 
 /// Cross-ABI printing of an entire match.
 pub export fn zregex_print_match(match: ?*Match) callconv(.c) void {
-    var io: CrossPlatformIO = undefined;
-    if (io_ref) |non_null_io| {
+    var io: *std.Io.Writer = undefined;
+    if (writer) |non_null_io| {
         io = non_null_io;
     } else {
         @panic("Null I/O reference cannot be accessed for printing. Please ensure library has been properly initialized!");
