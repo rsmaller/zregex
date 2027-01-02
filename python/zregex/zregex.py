@@ -18,7 +18,7 @@ class InternalMatch(Structure): # typedef struct match in header.
 class ASTPrintOptions(Structure):
     _fields_ = ( ("show_match_width", c_bool), ) 
 
-ZRegexCallbackFn = CFUNCTYPE(None, POINTER(c_char), c_size_t) # cannot use c_char_p due to null termination.
+ZRegexCallbackFn = CFUNCTYPE(c_size_t, POINTER(c_char), c_size_t) # cannot use c_char_p due to null termination.
 
 # True internal functions.
 
@@ -33,9 +33,10 @@ def __c_style_optional_type(item_type): # Returns a zig struct optional type.
     return ClassToReturn
 
 def __zig_io_callback_fn(string, length: c_size_t):
-    to_print = str(string_at(string, int(length)).decode('utf-8'))
-    sys.stdout.write(to_print)
+    to_print = string_at(string, int(length))
+    written = sys.stdout.buffer.write(to_print)
     sys.stdout.flush()
+    return written
 
 # Internal functions used in python wrappers in __init__
 
@@ -44,7 +45,7 @@ def to_c_str_internal(string):
 
 callback_internal = ZRegexCallbackFn(__zig_io_callback_fn) # Store in global scope so that the function isn't garbage collected.
 callback_internal.argtypes = [c_char_p, c_size_t] # Here to match format of other decls.
-callback_internal.restype = None
+callback_internal.restype = c_size_t
 
 destroy_pattern_internal = zregex_dylib.zregex_destroy_pattern # _destroy functions are to be used during garbage collection.
 destroy_pattern_internal.argtypes = [c_void_p]

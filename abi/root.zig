@@ -156,10 +156,10 @@ fn CStyleOptional(T: type) type {
 pub const Match = extern struct { 
     /// An array of optional null-terminated strings representing the groups found by the VM, in order of ID.
     groups: [*]?[*:0]const u8,
-    /// The number of groups in the match, and the length of the groups array.
-    group_count: usize,
     /// A pointer to the pattern used to do matching, typed opaquely.
     pattern_ptr: PatternHandle,
+    /// The number of groups in the match, and the length of the groups array.
+    group_count: usize,
     /// Clarifies the opaque pattern pointer to index into groups with a name. 
     /// Returns null if the name either references a null group or the name is not valid.
     pub fn nameIndex(self: *const @This(), name: []const u8) ?[*:0]const u8 {
